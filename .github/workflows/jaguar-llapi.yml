@@ -1,0 +1,81 @@
+name: Jaguar LLAPI only - compile and timing
+
+on:
+  push:
+    branches: [integrate-jaguar-llapi-only]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jaguar-llapi-quartus
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'MiSTer-LLAPI/Jaguar_MiSTer' && github.ref == 'refs/heads/integrate-jaguar-llapi-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch the exact comparison base without full binary history
+        run: git fetch --no-tags --depth=1 origin d1b6a9d80e576edac57e9b5fc60eb8fe16f0bd38
+      - name: Install the simulation tool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y iverilog
+      - name: Verify the LLAPI-only scope and exact driver
+        run: python3 llapi/check_scope.py --output llapi-reports/scope
+      - name: Simulate the decoder, port validity, CDC and actual serial driver
+        run: python3 llapi/run_checks.py --output llapi-reports/simulation --jobs 3
+      - name: Verify rejection of incomplete and failing timing evidence
+        run: python3 -m unittest discover -s llapi/tests -p 'test_build_gates.py' -v
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Jaguar-LLAPI-source-and-simulation-reports
+          path: llapi-reports/
+          if-no-files-found: error
+
+  candidate:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        variant: [single, dual]
+    env:
+      BUILD_IMAGE: jotego/jtcore20@sha256:a0397645aeac483f90718c89e5fd491c4889db6e4202bcba7f7f7770e14beb6b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile and require five-category timing plus routed LLAPI CDC checks
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint /bin/bash \
+            -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e BUILD_IMAGE -e VARIANT \
+            -v "$PWD:/jaguar" -w /jaguar "$BUILD_IMAGE" -ec '
+              git config --global --add safe.directory /jaguar
+              python3 llapi/build_candidate.py --variant "$VARIANT" --output llapi-reports'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: Jaguar-LLAPI-${{ matrix.variant }}-candidate-hardware-untested
+          path: llapi-reports/${{ matrix.variant }}/candidate/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Jaguar-LLAPI-${{ matrix.variant }}-original-build-reports
+          path: |
+            llapi-reports/${{ matrix.variant }}/
+            !llapi-reports/${{ matrix.variant }}/candidate/
+          if-no-files-found: error

@@ -1,0 +1,8 @@
+# Dedicated single-SDRAM LLAPI variant. Original settings stay in Jaguar_Single.qsf.
+source Jaguar_Single.qsf
+set_global_assignment -name VERILOG_MACRO "JAGUAR_LLAPI=1"
+# Experimental vendor HID layout: Star=HID18. Physical testing is pending.
+# The module's unspecified/disabled profile remains 0; see llapi/README.md.
+set_global_assignment -name VERILOG_MACRO "JAGUAR_LLAPI_PROFILE=1"
+set_global_assignment -name QIP_FILE llapi/llapi.qip
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files_llapi

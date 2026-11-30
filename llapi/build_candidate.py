@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Compile one pinned-profile Jaguar candidate and retain every acceptance gate."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REVISIONS = {"single": "Jaguar_LLAPI_Single", "dual": "Jaguar_LLAPI"}
+REQUIRED_TIMING = {"setup", "hold", "recovery", "removal", "minimum pulse width"}
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def snapshot_settings(destination: Path) -> dict:
+    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).split(b"\0")
+    paths = [ROOT / os.fsdecode(name) for name in names if name
+             and Path(os.fsdecode(name)).suffix in {".qsf", ".qpf", ".qip", ".sdc", ".tcl"}]
+    generated_id = ROOT / "build_id.v"
+    if generated_id.is_file():
+        paths.append(generated_id)
+    hashes = {}
+    for source in paths:
+        relative = source.relative_to(ROOT)
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        hashes[str(relative)] = sha256(target)
+    return hashes
+
+
+def logged(command: list[str], destination: Path) -> int:
+    with destination.open("w") as stream:
+        result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
+    return result.returncode
+
+
+def timing_gate(report: Path, output: Path) -> bool:
+    result = {"accepted": False, "report": str(report), "required_categories": sorted(REQUIRED_TIMING)}
+    try:
+        raw = report.read_text(errors="replace")
+        rows = [(kind.strip(), float(number)) for kind, number in re.findall(
+            r"Worst-case ([A-Za-z ]+?) slack is\s+(\S+)", raw)]
+        if not rows or any(not math.isfinite(value) for _, value in rows):
+            raise ValueError("Missing or non-finite timing values")
+        missing = REQUIRED_TIMING - {kind for kind, _ in rows}
+        if missing:
+            raise ValueError(f"Missing timing categories: {sorted(missing)}")
+        result.update({"report_sha256": sha256(report), "all_reported_rows": rows,
+                       "worst_slack_ns": {kind: min(v for k, v in rows if k == kind)
+                                          for kind in sorted(REQUIRED_TIMING)},
+                       "accepted": all(value >= 0 for _, value in rows)})
+    except (OSError, ValueError) as exc:
+        result["error"] = str(exc)
+    output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    print(json.dumps(result, allow_nan=False), flush=True)
+    return result["accepted"]
+
+
+def cdc_gate(receipt: Path) -> dict:
+    result = json.loads(receipt.read_text())
+    if result.get("schema_version") != 1 or result.get("accepted") is not True:
+        raise RuntimeError("Missing or rejected structured physical CDC receipt")
+    if result.get("total_data_paths") != 44:
+        raise RuntimeError("CDC receipt does not cover all 44 dynamic registered data paths")
+    bound, delay = result.get("bound_ns"), result.get("max_data_path_delay_ns")
+    if (isinstance(bound, bool) or isinstance(delay, bool)
+            or not isinstance(bound, (int, float)) or not isinstance(delay, (int, float))
+            or not math.isfinite(bound) or not math.isfinite(delay)
+            or bound != 8.0 or not 0 <= delay <= bound):
+        raise RuntimeError("CDC routed delay does not meet the reviewed 8 ns bound")
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--variant", required=True, choices=REVISIONS)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    revision = REVISIONS[args.variant]
+    report_dir = args.output.resolve() / args.variant
+    # A retry must not reuse a previous report, RBF or acceptance receipt.
+    if report_dir.exists():
+        raise RuntimeError(f"Use a fresh report directory: {report_dir}")
+    report_dir.mkdir(parents=True)
+    output_dir = ROOT / "output_files_llapi"
+    existing = list(output_dir.glob(revision + ".*")) if output_dir.exists() else []
+    if existing:
+        raise RuntimeError(f"Stale project outputs exist: {[p.name for p in existing]}")
+
+    info = {"schema_version": 1, "variant": args.variant, "revision": revision,
+            "started_at": datetime.now(timezone.utc).isoformat(), "seed": 1,
+            "controller_profile": 1, "driver_version": "1.2",
+            "scope": "LLAPI digital integration only; menu and autofire unchanged",
+            "hardware_validation": "pending", "publication": "not_performed",
+            "compile_success": False, "five_category_timing_passed": False,
+            "physical_cdc_passed": False, "candidate_accepted": False,
+            "source_commit": os.environ.get("GITHUB_SHA"),
+            "run_id": os.environ.get("GITHUB_RUN_ID"),
+            "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+            "build_image": os.environ.get("BUILD_IMAGE")}
+    try:
+        source_head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        if info["source_commit"] != source_head:
+            raise RuntimeError("Actions source SHA does not match the checked-out commit")
+        if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT).strip():
+            raise RuntimeError("Tracked source was modified before the build")
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).split(b"\0")
+        info["source_files_sha256"] = {os.fsdecode(name): sha256(ROOT / os.fsdecode(name))
+                                        for name in tracked if name and (ROOT / os.fsdecode(name)).is_file()}
+        info["precompile_settings_sha256"] = snapshot_settings(report_dir / "original-settings")
+        base_qsf = (ROOT / ("Jaguar_Single.qsf" if args.variant == "single" else "Jaguar.qsf")).read_text()
+        seeds = re.findall(r"(?im)^\s*set_global_assignment\s+-name\s+seed\s+(\d+)\s*$", base_qsf)
+        if seeds != ["1"]:
+            raise RuntimeError(f"Unexpected original project seed: {seeds}")
+        version = subprocess.run(["quartus_sh", "--version"], cwd=ROOT, capture_output=True, text=True)
+        version_text = version.stdout + version.stderr
+        (report_dir / "quartus-version.original.log").write_text(version_text)
+        if version.returncode or not re.search(r"20\.1\.1.*Build 720.*Lite Edition", version_text):
+            raise RuntimeError("Unexpected Quartus version; do not substitute a different build")
+        info["compile_returncode"] = logged(["quartus_sh", "--flow", "compile", revision],
+                                            report_dir / "compile.original.log")
+        info["compile_success"] = info["compile_returncode"] == 0
+        info["postcompile_settings_sha256"] = snapshot_settings(report_dir / "compiled-settings")
+        # Keep raw reports even when compilation or a later gate fails.
+        for source in sorted(output_dir.glob(revision + ".*")):
+            if source.is_file() and source.suffix in {".rpt", ".summary", ".smsg", ".done", ".pin"}:
+                shutil.copyfile(source, report_dir / source.name)
+        sta = report_dir / (revision + ".sta.rpt")
+        info["five_category_timing_passed"] = timing_gate(sta, report_dir / "TIMING.json")
+        if info["compile_success"]:
+            info["cdc_returncode"] = logged(
+                ["quartus_sta", "-t", "llapi/report_cdc.tcl", revision, str(report_dir / "cdc")],
+                report_dir / "cdc.original.log")
+            # The Tcl gate exits nonzero for unsupported commands, missing
+            # registers/paths, incomplete coverage or an exceeded delay bound.
+            if info["cdc_returncode"] == 0:
+                info["cdc_receipt"] = cdc_gate(report_dir / "cdc/CDC.json")
+                info["physical_cdc_passed"] = True
+        rbf = output_dir / (revision + ".rbf")
+        if rbf.is_file():
+            info["compiled_rbf"] = {"name": rbf.name, "bytes": rbf.stat().st_size, "sha256": sha256(rbf)}
+        info["candidate_accepted"] = bool(info["compile_success"]
+                                           and info["five_category_timing_passed"]
+                                           and info["physical_cdc_passed"]
+                                           and rbf.is_file() and rbf.stat().st_size > 0)
+        if info["candidate_accepted"]:
+            candidate = report_dir / "candidate"
+            candidate.mkdir()
+            shutil.copyfile(rbf, candidate / rbf.name)
+            shutil.copyfile(ROOT / "llapi/README.md", candidate / "README.md")
+            shutil.copyfile(ROOT / "LICENSE", candidate / "JAGUAR-LICENSE.txt")
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        info["error"] = str(exc)
+        info["candidate_accepted"] = False
+    finally:
+        info["finished_at"] = datetime.now(timezone.utc).isoformat()
+        info["report_files_sha256"] = {str(p.relative_to(report_dir)): sha256(p)
+                                        for p in sorted(report_dir.rglob("*")) if p.is_file()}
+        (report_dir / "BUILD.json").write_text(json.dumps(info, indent=2, allow_nan=False) + "\n")
+        if info["candidate_accepted"]:
+            shutil.copyfile(report_dir / "BUILD.json", report_dir / "candidate/BUILD.json")
+    print(json.dumps({key: value for key, value in info.items()
+                      if key not in {"source_files_sha256", "report_files_sha256"}}, indent=2), flush=True)
+    return 0 if info["candidate_accepted"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
