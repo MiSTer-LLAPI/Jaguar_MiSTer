@@ -16,7 +16,7 @@ BASE = "d1b6a9d80e576edac57e9b5fc60eb8fe16f0bd38"
 DRIVER_SHA256 = "e25b23648bab350b452ddf95bc0c02bc0d53407a7751d3ca95de125f6c5de88a"
 MODIFIED_BASE_FILES = {"Jaguar.sv", "sys/sys_top.v"}
 NEW_ROOT_FILES = {"Jaguar_LLAPI.qpf", "Jaguar_LLAPI.qsf",
-                  "Jaguar_LLAPI_Single.qpf", "Jaguar_LLAPI_Single.qsf"}
+                  "Jaguar_LLAPI_Single.qpf", "Jaguar_LLAPI_Single.qsf", "sys/pll_q20.qip"}
 
 
 def git(*args: str) -> bytes:

@@ -47,6 +47,12 @@ unchanged; the driver runs at 50 MHz, while the core normally runs at
 106.363636 MHz. The bridge simulations also exercise the existing 53.181818 MHz
 clock alternative, using half-periods rounded to the nearest picosecond.
 
+The platform selects its PLL QIP filename from the Quartus major version.
+`sys/pll_q20.qip` therefore forwards to the existing `pll_q17.qip` bundle; the
+four existing generated PLL/IP sources and their parameters remain unchanged.
+The dedicated CDC register assignments are read directly from project scope,
+because Quartus rejects those assignments when a QIP adds implicit QIP scope.
+
 The dedicated LLAPI build owns all seven USER pins as open-drain signals:
 
 | USER pin | Function |
@@ -156,6 +162,8 @@ two dedicated projects sequentially. It retains original tool reports, project
 settings, logs and a source/run/attempt manifest. Only an RBF whose compile,
 five-category timing and dedicated physical CDC checks pass can enter the
 candidate artifact. No workflow in this branch publishes to Update All.
+Generated assignment-default QDF files and `build_id.v` are retained alongside
+the pre- and post-compile project settings.
 
 The original SDC separates the 50 MHz and PLL clock groups. Generic positive
 setup/hold results therefore do not prove this new mailbox's data-path timing.

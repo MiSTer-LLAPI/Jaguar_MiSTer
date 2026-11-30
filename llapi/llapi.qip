@@ -1,5 +1,4 @@
 # Digital LLAPI bridge; include only from the dedicated LLAPI projects.
-source [file join $::quartus(qip_path) cdc_assignments.qsf]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) rtl/llapi_protocol.sv]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) rtl/jaguar_llapi_decode.sv]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) rtl/jaguar_llapi_port_snapshot.sv]

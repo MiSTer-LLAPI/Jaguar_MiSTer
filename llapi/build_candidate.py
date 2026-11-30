@@ -30,6 +30,9 @@ def snapshot_settings(destination: Path) -> dict:
     generated_id = ROOT / "build_id.v"
     if generated_id.is_file():
         paths.append(generated_id)
+    # Quartus writes these to retain defaults from the original project version.
+    # They are generated settings, so they do not appear in git ls-files.
+    paths.extend(ROOT.glob("*_assignment_defaults.qdf"))
     hashes = {}
     for source in paths:
         relative = source.relative_to(ROOT)
