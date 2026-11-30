@@ -2,6 +2,10 @@
 source Jaguar.qsf
 # These entity assignments must be read in project scope, not QIP scope.
 source llapi/cdc_assignments.qsf
+# Keep the mailbox register inventory unique through the router stage.
+set_global_assignment -name ROUTER_REGISTER_DUPLICATION OFF
+# Retain detailed worst paths for the unchanged timing acceptance checks.
+set_global_assignment -name TIMEQUEST_DO_REPORT_TIMING ON
 set_global_assignment -name VERILOG_MACRO "JAGUAR_LLAPI=1"
 # Experimental vendor HID layout: Star=HID18. Physical testing is pending.
 # The module's unspecified/disabled profile remains 0; see llapi/README.md.
