@@ -9,7 +9,9 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -43,10 +45,32 @@ def snapshot_settings(destination: Path) -> dict:
     return hashes
 
 
-def logged(command: list[str], destination: Path) -> int:
+def logged(command: list[str], destination: Path, timeout: int | None = None) -> int:
     with destination.open("w") as stream:
-        result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
+        result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
     return result.returncode
+
+
+def runtime_snapshot(destination: Path) -> None:
+    disk = shutil.disk_usage(ROOT)
+    result = {"system": platform.system(), "machine": platform.machine(),
+              "kernel": platform.release(), "cpu_count": os.cpu_count(),
+              "disk_total_bytes": disk.total, "disk_free_bytes": disk.free,
+              "limits": {name: resource.getrlimit(getattr(resource, name))
+                         for name in ("RLIMIT_AS", "RLIMIT_DATA", "RLIMIT_STACK", "RLIMIT_CORE")},
+              "linux_files": {}, "network_interfaces": []}
+    for name in ("/proc/meminfo", "/proc/self/limits", "/sys/fs/cgroup/memory.max",
+                 "/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.events"):
+        path = Path(name)
+        if path.is_file():
+            result["linux_files"][name] = path.read_text(errors="replace")
+    for interface in sorted(Path("/sys/class/net").glob("*")):
+        address = interface / "address"
+        if address.is_file():
+            value = address.read_text().strip()
+            result["network_interfaces"].append({"name": interface.name,
+                                                  "has_nonzero_mac": value != "00:00:00:00:00:00"})
+    destination.write_text(json.dumps(result, indent=2) + "\n")
 
 
 def timing_gate(report: Path, output: Path) -> bool:
@@ -132,9 +156,11 @@ def main() -> int:
         (report_dir / "quartus-version.original.log").write_text(version_text)
         if version.returncode or not re.search(r"20\.1\.1.*Build 720.*Lite Edition", version_text):
             raise RuntimeError("Unexpected Quartus version; do not substitute a different build")
+        runtime_snapshot(report_dir / "runtime-before.json")
         info["compile_returncode"] = logged(["quartus_sh", "--flow", "compile", revision],
                                             report_dir / "compile.original.log")
         info["compile_success"] = info["compile_returncode"] == 0
+        runtime_snapshot(report_dir / "runtime-after.json")
         info["postcompile_settings_sha256"] = snapshot_settings(report_dir / "compiled-settings")
         # Keep raw reports even when compilation or a later gate fails.
         for source in sorted(output_dir.glob(revision + ".*")):
@@ -142,6 +168,16 @@ def main() -> int:
                 shutil.copyfile(source, report_dir / source.name)
         sta = report_dir / (revision + ".sta.rpt")
         info["five_category_timing_passed"] = timing_gate(sta, report_dir / "TIMING.json")
+        if not info["compile_success"] and "Error (293007)" in (report_dir / "compile.original.log").read_text(errors="replace"):
+            # Expose the child process's own exit code/output after an early
+            # runtime crash. This diagnostic never upgrades a failed compile.
+            try:
+                info["diagnostic_map_returncode"] = logged(
+                    ["quartus_map", "--read_settings_files=on", "--write_settings_files=off", revision, "-c", revision],
+                    report_dir / "diagnostic-map.original.log", timeout=60)
+            except subprocess.TimeoutExpired:
+                info["diagnostic_map_timeout_seconds"] = 60
+            runtime_snapshot(report_dir / "runtime-after-diagnostic.json")
         if info["compile_success"]:
             info["cdc_returncode"] = logged(
                 ["quartus_sta", "-t", "llapi/report_cdc.tcl", revision, str(report_dir / "cdc")],

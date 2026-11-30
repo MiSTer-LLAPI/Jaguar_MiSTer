@@ -60,7 +60,7 @@ jobs:
           VARIANT: ${{ matrix.variant }}
         run: |
           set -euo pipefail
-          docker run --rm --network none --entrypoint /bin/bash \
+          docker run --rm --network host --entrypoint /bin/bash \
             -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e BUILD_IMAGE -e VARIANT \
             -v "$PWD:/jaguar" -w /jaguar "$BUILD_IMAGE" -ec '
               git config --global --add safe.directory /jaguar
