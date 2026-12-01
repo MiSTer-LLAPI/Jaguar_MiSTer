@@ -162,6 +162,11 @@ two dedicated projects sequentially. It retains original tool reports, project
 settings, logs and a source/run/attempt manifest. Only an RBF whose compile,
 five-category timing and dedicated physical CDC checks pass can enter the
 candidate artifact. No workflow in this branch publishes to Update All.
+If compilation succeeds but acceptance fails, the generated RBF is retained
+separately under `experimental/` in the original-build-reports artifact, with
+its verified hash, an explicit experimental notice, licence and finalized build
+manifest. This diagnostic retention does not change the failed workflow status
+or approve a stable candidate; the original timing and CDC results remain intact.
 Generated assignment-default QDF files and `build_id.v` are retained alongside
 the pre- and post-compile project settings.
 

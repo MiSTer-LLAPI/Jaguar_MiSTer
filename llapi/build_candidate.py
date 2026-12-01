@@ -110,6 +110,66 @@ def cdc_gate(receipt: Path) -> dict:
     return result
 
 
+def retain_experimental_rbf(report_dir: Path, rbf: Path, info: dict) -> Path | None:
+    """Retain a compiled, rejected binary for explicit experimental review only."""
+    if not info["compile_success"] or info["candidate_accepted"]:
+        return None
+    if not rbf.is_file() or rbf.stat().st_size == 0:
+        return None
+    binary = {"name": rbf.name, "bytes": rbf.stat().st_size, "sha256": sha256(rbf)}
+    if "compiled_rbf" in info and info["compiled_rbf"] != binary:
+        raise RuntimeError("Compiled RBF changed before experimental retention")
+    info["compiled_rbf"] = binary
+    experimental = report_dir / "experimental"
+    experimental.mkdir()
+    evidence = {}
+    for label, relative in (("timing", "TIMING.json"), ("physical_cdc", "cdc/CDC.json")):
+        receipt = report_dir / relative
+        try:
+            evidence[label] = json.loads(receipt.read_text())
+        except (OSError, ValueError) as exc:
+            evidence[label] = {"status": "evidence unavailable", "error": str(exc)}
+    summary = {key: info.get(key) for key in (
+        "source_commit", "run_id", "run_attempt", "variant", "revision",
+        "driver_version", "controller_profile", "compile_success",
+        "five_category_timing_passed", "physical_cdc_passed", "cdc_returncode",
+        "candidate_accepted", "hardware_validation", "publication", "error")}
+    summary["compiled_rbf"] = binary
+    (experimental / "README.md").write_text(
+        "# EXPERIMENTAL Jaguar LLAPI — rejected candidate\n\n"
+        "This binary compiled successfully, but it did not pass all candidate acceptance checks. "
+        "It is retained for explicit experimental review and hardware testing only. "
+        "It is not a timing-approved or stable release.\n\n"
+        "A false gate result means acceptance was not established; the original receipts below "
+        "distinguish measured timing violations from incomplete validation or tool errors. "
+        "Physical controller validation remains pending. This retention step does not publish "
+        "to Update All or automatically approve any distribution. The workflow retains its "
+        "failed status and all stable acceptance gates remain unchanged.\n\n"
+        "The dedicated LLAPI build owns USER_IO, so JagLink is unavailable. "
+        "It adds two digital LLAPI ports using driver 1.2 and the selected controller profile; "
+        "the original menu and autofire behaviour are retained.\n\n"
+        "## Build identity and acceptance state\n\n```json\n"
+        + json.dumps(summary, indent=2, allow_nan=False)
+        + "\n```\n\n## Original timing and CDC receipts\n\n```json\n"
+        + json.dumps(evidence, indent=2, allow_nan=False)
+        + "\n```\n\nThe accompanying BUILD.json contains the finalized source and report hashes. "
+        "Original reports are retained alongside this experimental directory.\n")
+    shutil.copyfile(ROOT / "LICENSE", experimental / "JAGUAR-LICENSE.txt")
+    target = experimental / rbf.name
+    partial = target.with_suffix(".rbf.partial")
+    try:
+        shutil.copyfile(rbf, partial)
+        if partial.stat().st_size != binary["bytes"] or sha256(partial) != binary["sha256"]:
+            raise RuntimeError("Experimental RBF copy does not match the compiled binary")
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    info["experimental_artifact"] = {"path": str(target.relative_to(report_dir)),
+                                     "bytes": binary["bytes"], "sha256": binary["sha256"],
+                                     "status": "experimental-not-accepted"}
+    return experimental
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", required=True, choices=REVISIONS)
@@ -204,12 +264,19 @@ def main() -> int:
         info["error"] = str(exc)
         info["candidate_accepted"] = False
     finally:
+        experimental = None
+        try:
+            experimental = retain_experimental_rbf(report_dir, output_dir / (revision + ".rbf"), info)
+        except (OSError, RuntimeError, ValueError) as exc:
+            info["experimental_retention_error"] = str(exc)
         info["finished_at"] = datetime.now(timezone.utc).isoformat()
         info["report_files_sha256"] = {str(p.relative_to(report_dir)): sha256(p)
                                         for p in sorted(report_dir.rglob("*")) if p.is_file()}
         (report_dir / "BUILD.json").write_text(json.dumps(info, indent=2, allow_nan=False) + "\n")
         if info["candidate_accepted"]:
             shutil.copyfile(report_dir / "BUILD.json", report_dir / "candidate/BUILD.json")
+        if experimental is not None:
+            shutil.copyfile(report_dir / "BUILD.json", experimental / "BUILD.json")
     print(json.dumps({key: value for key, value in info.items()
                       if key not in {"source_files_sha256", "report_files_sha256"}}, indent=2), flush=True)
     return 0 if info["candidate_accepted"] else 1
