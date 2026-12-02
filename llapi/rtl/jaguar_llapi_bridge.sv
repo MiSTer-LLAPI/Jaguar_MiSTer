@@ -63,7 +63,7 @@ module jaguar_llapi_bridge #(
         end
     end
 
-    localparam bit PROFILE_ENABLED = PROFILE == 1 || PROFILE == 2;
+    localparam bit PROFILE_ENABLED = PROFILE == 1 || PROFILE == 2 || PROFILE == 3;
     wire driver_enable = PROFILE_ENABLED && !reset50 && !osd50_sync;
     wire [1:0] latch_out, data_out, raw_valid, raw_update, raw_fault;
     wire [7:0] raw_type [0:1];

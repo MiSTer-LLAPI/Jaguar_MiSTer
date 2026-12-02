@@ -91,7 +91,7 @@ def main() -> int:
 
     for project, base in (("Jaguar_LLAPI", "Jaguar"), ("Jaguar_LLAPI_Single", "Jaguar_Single")):
         qsf = (ROOT / (project + ".qsf")).read_text()
-        if f"source {base}.qsf" not in qsf or '"JAGUAR_LLAPI_PROFILE=1"' not in qsf:
+        if f"source {base}.qsf" not in qsf or '"JAGUAR_LLAPI_PROFILE=3"' not in qsf:
             raise RuntimeError(f"Unexpected LLAPI project/profile: {project}")
     result = {"status": "PASS_LLAPI_ONLY_SCOPE", "base_commit": BASE,
               "modified_base_files": changed, "new_files": new_names,

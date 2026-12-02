@@ -52,6 +52,8 @@ def main() -> int:
     sources = sorted((HERE / "rtl").glob("*.sv"))
     test_cases = [
         ("decode", "tb_decode", {}),
+        ("controller_profiles", "tb_controller_profiles", {}),
+        ("controller_matrix", "tb_controller_matrix", {}),
         ("port_snapshot", "tb_port_snapshot", {}),
         # Original pll_0002.v: 106.363636/53.181818 MHz; half-periods
         # rounded to the testbenches' 1 ps resolution, not exact 106/53 MHz.
@@ -70,6 +72,8 @@ def main() -> int:
         command = [iverilog, "-g2012", "-s", top, "-o", str(binary)]
         command += [f"-P{top}.{key}={value}" for key, value in parameters.items()]
         command += [str(p) for p in sources]
+        if top == "tb_controller_matrix":
+            command.append(str(HERE.parent / "rtl" / "jag_controller_mux.v"))
         command.append(str(HERE / "tests" / f"{top}.sv"))
         result = {"name": name, "top": top, "parameters": parameters,
                   "status": "FAIL", "compile_command": command}
@@ -124,11 +128,15 @@ def main() -> int:
             "simulation_resolution_ps": 1,
         },
         "source_files": {str(p.relative_to(HERE)): sha256(p) for p in inputs},
+        "external_source_files": {
+            "rtl/jag_controller_mux.v": sha256(HERE.parent / "rtl" / "jag_controller_mux.v")
+        },
         "tests": ordered_results,
         "limits": [
             "Synthetic protocol reports, not physical BlissSTer controller captures",
             "Profile 1 is an explicit documentary HID/payload contract, not installed firmware identification",
             "Profile 2 is a historical Star-HID3 table hypothesis, not an automatic alias",
+            "Profile 3 fixtures use published default layouts and proposed action mappings, not physical captures",
             "No Quartus compilation, RBF, FPGA timing acceptance or physical validation",
             "Bundled-data CDC still needs physical implementation/constraint review",
             "Top-level and Single/Dual project validation are separate checks",

@@ -1,0 +1,195 @@
+{
+  "status": "PASS_DIGITAL_SIMULATIONS_ONLY",
+  "checked_at": "2026-12-02T08:33:05.722792+00:00",
+  "simulator": "Icarus Verilog version 12.0 (stable) ()",
+  "accepted_driver_sha256": "e25b23648bab350b452ddf95bc0c02bc0d53407a7751d3ca95de125f6c5de88a",
+  "clock_contract": {
+    "source_frequency_mhz": 50.0,
+    "pll_destination_frequencies_mhz": [
+      106.363636,
+      53.181818
+    ],
+    "simulation_destination_half_periods_ps": [
+      4701,
+      9402
+    ],
+    "simulation_resolution_ps": 1
+  },
+  "source_files": {
+    "rtl/jaguar_llapi_bridge.sv": "85c2b2a5535272819d5369a1a8dea5e5441ad3d2bfbdcf972d461d24604c7834",
+    "rtl/jaguar_llapi_decode.sv": "02c5872cd3ee65223a06e780052597490613dfe0e6072e8401efea1e304b8a59",
+    "rtl/jaguar_llapi_port_snapshot.sv": "fee396580092ca446ce94bfce197759672c85843291ecb129022ab7e4c22f006",
+    "rtl/jaguar_llapi_snapshot_cdc.sv": "1f0ebbc82232901833fbb61f9e7b1adb4c72914774997031aeba8062f37f89d4",
+    "rtl/llapi_protocol.sv": "e25b23648bab350b452ddf95bc0c02bc0d53407a7751d3ca95de125f6c5de88a",
+    "tests/tb_controller_matrix.sv": "dd58513384106e7e2f1ba6ceeb1258892882cf6892d47cfbbe8b675f58c0c106",
+    "tests/tb_controller_profiles.sv": "b4d4af18d18c7764145f7e71dfc4f0efc7a3059d1ba12f6b7416b42fa2786a05",
+    "tests/tb_decode.sv": "e0460ee3e0ad54acd78dbecbaa5b68824e264a1e4d0a10734ee427f95354c9ba",
+    "tests/tb_port_snapshot.sv": "e958c044e0ab5c4398d2562c875befabe089d9a3bfa6fccc3f7170cd6db40112",
+    "tests/tb_serial_bridge.sv": "aff76888a9926168eaffb1fc37154635173719a4570756658d54beee9a26ac20",
+    "tests/tb_snapshot_cdc.sv": "3d437b21929ece9d23e189e5a23ea0ae109f1a820583686f74be3bbb676c51dd",
+    "run_checks.py": "3b6555e841e5648d4b85d7529a7971e63f381811892d63f8a04861bbe3141dbb"
+  },
+  "limits": [
+    "Synthetic protocol reports, not physical BlissSTer controller captures",
+    "Profile 1 is an explicit documentary HID/payload contract, not installed firmware identification",
+    "Profile 2 is a historical Star-HID3 table hypothesis, not an automatic alias",
+    "Profile 3 fixtures use published default layouts and proposed action mappings, not physical captures",
+    "No Quartus compilation, RBF, FPGA timing acceptance or physical validation",
+    "Bundled-data CDC still needs physical implementation/constraint review",
+    "Top-level and Single/Dual project validation are separate checks"
+  ],
+  "phase": 1,
+  "description": "Digital controller profiles: Jaguar, SNES NTT, Coleco, Coleco SAC",
+  "parent_commit": "1d6e09f9175ef0ef0defdb9845df0f43c24cdbcc",
+  "controller_profile": 3,
+  "scope": {
+    "status": "PASS_LLAPI_ONLY_SCOPE",
+    "menu_sha256": "fb3cd994cad937103cb4b288a5e5825167bcc6dc795141a7850a73ba738351a7",
+    "macro_off_comparisons": [
+      {
+        "source": "Jaguar.sv",
+        "hardware": "single",
+        "normalized_preprocessed_sha256": "2b7a2bfe19b293285e7ba3437e9916429dcd3e0a75369e82f92d8ba712584fe5",
+        "identical": true
+      },
+      {
+        "source": "Jaguar.sv",
+        "hardware": "dual",
+        "normalized_preprocessed_sha256": "62c63015a980a12953df0ba6c7189cd0e91f103100e9e52c05b6ed39d3a67790",
+        "identical": true
+      },
+      {
+        "source": "sys/sys_top.v",
+        "hardware": "single",
+        "normalized_preprocessed_sha256": "282d76a3fb858c277bfd3d89f99bd65b8218ac314b44e38385c6b75e66afbcfa",
+        "identical": true
+      },
+      {
+        "source": "sys/sys_top.v",
+        "hardware": "dual",
+        "normalized_preprocessed_sha256": "4642582622f183b7eb81e4b36b5974fb4c60c82c1296cd0c1d6d9d31ccf25ee6",
+        "identical": true
+      }
+    ],
+    "unchanged_base_file_count": 236
+  },
+  "tests": [
+    {
+      "name": "decode",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "decode",
+          "checks": 578,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "controller_profiles",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "controller_profiles",
+          "checks": 1555,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "controller_matrix",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "controller_matrix",
+          "checks": 554,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "port_snapshot",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "port_snapshot",
+          "checks": 54,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "cdc_106mhz",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "snapshot_cdc",
+          "destination_half_period_ps": 4701,
+          "checks": 664,
+          "transferred": 159,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "cdc_53mhz",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "snapshot_cdc",
+          "destination_half_period_ps": 9402,
+          "checks": 676,
+          "transferred": 129,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "serial_106mhz",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "serial_bridge",
+          "profile": 1,
+          "destination_half_period_ps": 4701,
+          "complete_reports": 22,
+          "checks": 52,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "serial_53mhz",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "serial_bridge",
+          "profile": 1,
+          "destination_half_period_ps": 9402,
+          "complete_reports": 22,
+          "checks": 52,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "serial_profile_disabled",
+      "status": "PASS",
+      "result_records": [
+        {
+          "test": "disabled_bridge",
+          "profiles": [
+            0,
+            99
+          ],
+          "no_poll_cycles": 400010,
+          "checks": 400012,
+          "status": "PASS"
+        }
+      ]
+    }
+  ],
+  "build_gate_unit_tests": 2,
+  "quartus_compiled": false,
+  "physical_hardware_tested": false
+}
