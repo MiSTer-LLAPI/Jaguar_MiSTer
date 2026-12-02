@@ -6,7 +6,17 @@
 // explicit documentary contracts; neither proves installed-firmware support.
 module jaguar_llapi_bridge #(
     parameter integer PROFILE = 0,
-    parameter integer TIMEOUT_CYCLES = 5000000
+    parameter integer TIMEOUT_CYCLES = 5000000,
+    parameter integer ATARI5200_AXIS_LOW = 50,
+    parameter integer ATARI5200_AXIS_HIGH = 200,
+    parameter bit ATARI5200_SWAP_XY = 0,
+    parameter bit ATARI5200_INVERT_X = 0,
+    parameter bit ATARI5200_INVERT_Y = 0,
+    parameter integer INTELLIVISION_AXIS_LOW = 50,
+    parameter integer INTELLIVISION_AXIS_HIGH = 200,
+    parameter bit INTELLIVISION_SWAP_XY = 0,
+    parameter bit INTELLIVISION_INVERT_X = 0,
+    parameter bit INTELLIVISION_INVERT_Y = 0
 ) (
     input  wire        clk_50m,
     input  wire        clk_sys,
@@ -95,11 +105,20 @@ module jaguar_llapi_bridge #(
             .STATUS_UPDATE(raw_update[port_index]), .LINK_FAULT(raw_fault[port_index]),
             .FAULT_REASON(), .TYPE_CHANGED(), .LAST_FAULT_REASON(), .poll_timing_us()
         );
-        jaguar_llapi_port_snapshot #(.PROFILE(PROFILE), .TIMEOUT_CYCLES(TIMEOUT_CYCLES)) snapshot (
+        jaguar_llapi_port_snapshot #(
+            .PROFILE(PROFILE), .TIMEOUT_CYCLES(TIMEOUT_CYCLES),
+            .ATARI5200_AXIS_LOW(ATARI5200_AXIS_LOW), .ATARI5200_AXIS_HIGH(ATARI5200_AXIS_HIGH),
+            .ATARI5200_SWAP_XY(ATARI5200_SWAP_XY), .ATARI5200_INVERT_X(ATARI5200_INVERT_X),
+            .ATARI5200_INVERT_Y(ATARI5200_INVERT_Y),
+            .INTELLIVISION_AXIS_LOW(INTELLIVISION_AXIS_LOW), .INTELLIVISION_AXIS_HIGH(INTELLIVISION_AXIS_HIGH),
+            .INTELLIVISION_SWAP_XY(INTELLIVISION_SWAP_XY), .INTELLIVISION_INVERT_X(INTELLIVISION_INVERT_X),
+            .INTELLIVISION_INVERT_Y(INTELLIVISION_INVERT_Y)
+        ) snapshot (
             .clk_50m(clk_50m), .reset(reset50), .enable(driver_enable),
             .status_valid(raw_valid[port_index]), .status_update(raw_update[port_index]),
             .link_fault(raw_fault[port_index]), .raw_type(raw_type[port_index]),
             .raw_buttons(raw_buttons[port_index]), .raw_hat(raw_analog[port_index][71:64]),
+            .raw_axis_x(raw_analog[port_index][7:0]), .raw_axis_y(raw_analog[port_index][15:8]),
             .snapshot_valid(snapshot_valid[port_index]), .snapshot_update(snapshot_update[port_index]),
             .snapshot_joystick(snapshot_joystick[port_index])
         );

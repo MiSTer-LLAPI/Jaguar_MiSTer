@@ -54,6 +54,7 @@ def main() -> int:
         ("decode", "tb_decode", {}),
         ("controller_profiles", "tb_controller_profiles", {}),
         ("controller_matrix", "tb_controller_matrix", {}),
+        ("analog_profiles", "tb_analog_profiles", {}),
         ("port_snapshot", "tb_port_snapshot", {}),
         # Original pll_0002.v: 106.363636/53.181818 MHz; half-periods
         # rounded to the testbenches' 1 ps resolution, not exact 106/53 MHz.
@@ -137,6 +138,7 @@ def main() -> int:
             "Profile 1 is an explicit documentary HID/payload contract, not installed firmware identification",
             "Profile 2 is a historical Star-HID3 table hypothesis, not an automatic alias",
             "Profile 3 fixtures use published default layouts and proposed action mappings, not physical captures",
+            "Analogue coordinates and boundaries are synthetic; no physical 5200 or Intellivision calibration is claimed",
             "No Quartus compilation, RBF, FPGA timing acceptance or physical validation",
             "Bundled-data CDC still needs physical implementation/constraint review",
             "Top-level and Single/Dual project validation are separate checks",

@@ -6,7 +6,19 @@
 // The caller explicitly selects the profile and its HIDn -> payload bit n-1
 // contract. Controller type 0x0b is part of that contract, not a universal ID.
 module jaguar_llapi_decode #(
-    parameter integer PROFILE = 0
+    parameter integer PROFILE = 0,
+    // Experimental unsigned XY contract from the published Coleco LLAPI core.
+    // These are explicit build-time choices, not measured/calibrated hardware.
+    parameter integer ATARI5200_AXIS_LOW = 50,
+    parameter integer ATARI5200_AXIS_HIGH = 200,
+    parameter bit ATARI5200_SWAP_XY = 0,
+    parameter bit ATARI5200_INVERT_X = 0,
+    parameter bit ATARI5200_INVERT_Y = 0,
+    parameter integer INTELLIVISION_AXIS_LOW = 50,
+    parameter integer INTELLIVISION_AXIS_HIGH = 200,
+    parameter bit INTELLIVISION_SWAP_XY = 0,
+    parameter bit INTELLIVISION_INVERT_X = 0,
+    parameter bit INTELLIVISION_INVERT_Y = 0
 ) (
     input  wire [7:0]  raw_type,
     input  wire [31:0] raw_buttons,
@@ -17,20 +29,40 @@ module jaguar_llapi_decode #(
     output reg  [31:0] joystick
 );
     localparam [7:0] TYPE_COLECO = 8'h01,
+                     TYPE_ATARI5200 = 8'h06,
                      TYPE_JAGUAR = 8'h0b,
+                     TYPE_INTELLIVISION = 8'h0e,
                      TYPE_COLECO_SAC = 8'h22,
                      TYPE_SNES_NTT = 8'h2f;
     wire digital_type = raw_type == TYPE_JAGUAR || raw_type == TYPE_COLECO ||
                         raw_type == TYPE_COLECO_SAC || raw_type == TYPE_SNES_NTT;
+    wire analog_type = raw_type == TYPE_ATARI5200 || raw_type == TYPE_INTELLIVISION;
     assign supported = ((PROFILE == 1 || PROFILE == 2) && raw_type == TYPE_JAGUAR) ||
-                       (PROFILE == 3 && digital_type);
+                       (PROFILE == 3 && (digital_type || analog_type));
+
+    wire axis_swap = raw_type == TYPE_ATARI5200 ? ATARI5200_SWAP_XY : INTELLIVISION_SWAP_XY;
+    wire invert_x = raw_type == TYPE_ATARI5200 ? ATARI5200_INVERT_X : INTELLIVISION_INVERT_X;
+    wire invert_y = raw_type == TYPE_ATARI5200 ? ATARI5200_INVERT_Y : INTELLIVISION_INVERT_Y;
+    wire [7:0] axis_x_source = axis_swap ? raw_axis_y : raw_axis_x;
+    wire [7:0] axis_y_source = axis_swap ? raw_axis_x : raw_axis_y;
+    wire [7:0] axis_x = invert_x ? (8'd255 - axis_x_source) : axis_x_source;
+    wire [7:0] axis_y = invert_y ? (8'd255 - axis_y_source) : axis_y_source;
+    wire [7:0] axis_low = raw_type == TYPE_ATARI5200 ? ATARI5200_AXIS_LOW : INTELLIVISION_AXIS_LOW;
+    wire [7:0] axis_high = raw_type == TYPE_ATARI5200 ? ATARI5200_AXIS_HIGH : INTELLIVISION_AXIS_HIGH;
 
     always @* begin
         joystick = 32'd0;
         if (supported) begin
             // Jaguar's actual normalized order is R,L,D,U,A,B,C,Option,Pause,
             // followed by 1..9,0,Star,Hash. No arcade Start/Coin interpretation.
-            case (raw_hat)
+            if (analog_type) begin
+                // Never combine HAT with axes: the selected controller's
+                // documented input source owns all four digital directions.
+                joystick[0] = axis_x > axis_high;
+                joystick[1] = axis_x < axis_low;
+                joystick[2] = axis_y > axis_high;
+                joystick[3] = axis_y < axis_low;
+            end else case (raw_hat)
                 8'd0: joystick[3:0] = 4'b1000;
                 8'd1: joystick[3:0] = 4'b1001;
                 8'd2: joystick[3:0] = 4'b0001;
@@ -68,6 +100,20 @@ module jaguar_llapi_decode #(
                     joystick[6] = raw_buttons[2];
                     joystick[7] = raw_buttons[3];
                 end
+                TYPE_ATARI5200: begin
+                    joystick[4] = raw_buttons[0];
+                    joystick[5] = raw_buttons[1];
+                    joystick[6] = raw_buttons[2]; // Physical Reset -> Jaguar C only.
+                    // Global-table contract. DeviceBuddy labels differ: a
+                    // real capture must establish the installed firmware map.
+                    joystick[7] = raw_buttons[4];
+                    joystick[8] = raw_buttons[5];
+                end
+                TYPE_INTELLIVISION: begin
+                    joystick[4] = raw_buttons[0];
+                    joystick[5] = raw_buttons[1];
+                    joystick[6] = raw_buttons[2];
+                end
                 default: ;
             endcase
             joystick[17:9] = raw_buttons[16:8];
@@ -76,4 +122,13 @@ module jaguar_llapi_decode #(
             joystick[20] = raw_buttons[19];
         end
     end
+
+`ifndef SYNTHESIS
+    initial begin
+        if (ATARI5200_AXIS_LOW < 0 || ATARI5200_AXIS_LOW >= ATARI5200_AXIS_HIGH ||
+            ATARI5200_AXIS_HIGH > 255 || INTELLIVISION_AXIS_LOW < 0 ||
+            INTELLIVISION_AXIS_LOW >= INTELLIVISION_AXIS_HIGH || INTELLIVISION_AXIS_HIGH > 255)
+            $fatal(1, "Invalid explicit analogue direction thresholds");
+    end
+`endif
 endmodule

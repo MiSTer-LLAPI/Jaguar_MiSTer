@@ -23,9 +23,13 @@ module tb_controller_profiles;
 
     function integer accepted(input integer device_id);
         case (device_id)
-            1, 11, 34, 47: accepted = 1;
+            1, 6, 11, 14, 34, 47: accepted = 1;
             default: accepted = 0;
         endcase
+    endfunction
+
+    function integer digital(input integer device_id);
+        digital = device_id == 1 || device_id == 11 || device_id == 34 || device_id == 47;
     endfunction
 
     // Enumerate labelled controls from the source table independently of RTL.
@@ -64,6 +68,18 @@ module tb_controller_profiles;
                             2: control_for_raw = C; // purple
                             3: control_for_raw = OPTION; // blue
                         endcase
+                        6: case (raw_bit)
+                            0: control_for_raw = A; // 5200 upper fire
+                            1: control_for_raw = B; // 5200 lower fire
+                            2: control_for_raw = C; // physical Reset, never core reset
+                            4: control_for_raw = OPTION; // selected sheet contract
+                            5: control_for_raw = PAUSE;
+                        endcase
+                        14: case (raw_bit)
+                            0: control_for_raw = A; // Intellivision lower left
+                            1: control_for_raw = B; // common top buttons
+                            2: control_for_raw = C; // lower right
+                        endcase
                     endcase
                 end
             endcase
@@ -93,7 +109,7 @@ module tb_controller_profiles;
             raw_type = device_id;
             expected = 0;
             if (accepted(device_id)) begin
-                expected[UP] = 1;
+                if (digital(device_id)) expected[UP] = 1;
                 for (integer b = 0; b < 32; b = b + 1) begin
                     target = control_for_raw(device_id, b);
                     if (target >= 0) expected[target] = 1;
@@ -122,24 +138,31 @@ module tb_controller_profiles;
                 for (integer hat = 0; hat < 256; hat = hat + 1) begin
                     raw_hat = hat;
                     directions = 0;
-                    if (hat == 1 || hat == 2 || hat == 3) directions[RIGHT] = 1;
-                    if (hat == 5 || hat == 6 || hat == 7) directions[LEFT] = 1;
-                    if (hat == 3 || hat == 4 || hat == 5) directions[DOWN] = 1;
-                    if (hat == 0 || hat == 1 || hat == 7) directions[UP] = 1;
+                    if (digital(device_id)) begin
+                        if (hat == 1 || hat == 2 || hat == 3) directions[RIGHT] = 1;
+                        if (hat == 5 || hat == 6 || hat == 7) directions[LEFT] = 1;
+                        if (hat == 3 || hat == 4 || hat == 5) directions[DOWN] = 1;
+                        if (hat == 0 || hat == 1 || hat == 7) directions[UP] = 1;
+                    end
                     verify(1, {28'd0, directions});
                 end
                 // Independent simultaneous keypad, action and diagonal inputs.
                 raw_buttons = (32'd1 << 8) | (32'd1 << 17) | (32'd1 << 19) | 3;
                 raw_hat = 3; // down-right
+                if (!digital(device_id)) begin
+                    raw_axis_x = 201; raw_axis_y = 201;
+                end
                 expected = (32'd1 << KEY1) | (32'd1 << STAR) | (32'd1 << HASH) | 5;
                 target = control_for_raw(device_id, 0); expected[target] = 1;
                 target = control_for_raw(device_id, 1); expected[target] = 1;
                 verify(1, expected);
                 // Digital profiles must ignore even extreme analogue values.
-                raw_axis_x = 0; raw_axis_y = 255;
-                verify(1, expected);
-                raw_axis_x = 255; raw_axis_y = 0;
-                verify(1, expected);
+                if (digital(device_id)) begin
+                    raw_axis_x = 0; raw_axis_y = 255;
+                    verify(1, expected);
+                    raw_axis_x = 255; raw_axis_y = 0;
+                    verify(1, expected);
+                end
                 raw_axis_x = 128; raw_axis_y = 128;
                 raw_hat = 8; raw_buttons = 0;
                 verify(1, 0);

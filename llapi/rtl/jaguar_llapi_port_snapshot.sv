@@ -2,7 +2,17 @@
 // One port's complete-report validity. No pause, autofire or adapter mode writes.
 module jaguar_llapi_port_snapshot #(
     parameter integer PROFILE = 0,
-    parameter integer TIMEOUT_CYCLES = 5000000
+    parameter integer TIMEOUT_CYCLES = 5000000,
+    parameter integer ATARI5200_AXIS_LOW = 50,
+    parameter integer ATARI5200_AXIS_HIGH = 200,
+    parameter bit ATARI5200_SWAP_XY = 0,
+    parameter bit ATARI5200_INVERT_X = 0,
+    parameter bit ATARI5200_INVERT_Y = 0,
+    parameter integer INTELLIVISION_AXIS_LOW = 50,
+    parameter integer INTELLIVISION_AXIS_HIGH = 200,
+    parameter bit INTELLIVISION_SWAP_XY = 0,
+    parameter bit INTELLIVISION_INVERT_X = 0,
+    parameter bit INTELLIVISION_INVERT_Y = 0
 ) (
     input  wire        clk_50m,
     input  wire        reset,
@@ -13,6 +23,8 @@ module jaguar_llapi_port_snapshot #(
     input  wire [7:0]  raw_type,
     input  wire [31:0] raw_buttons,
     input  wire [7:0]  raw_hat,
+    input  wire [7:0]  raw_axis_x,
+    input  wire [7:0]  raw_axis_y,
     output reg         snapshot_valid,
     output reg         snapshot_update,
     output reg  [31:0] snapshot_joystick
@@ -22,8 +34,17 @@ module jaguar_llapi_port_snapshot #(
     wire profile_supported;
     wire [31:0] decoded;
 
-    jaguar_llapi_decode #(.PROFILE(PROFILE)) decode (
+    jaguar_llapi_decode #(
+        .PROFILE(PROFILE),
+        .ATARI5200_AXIS_LOW(ATARI5200_AXIS_LOW), .ATARI5200_AXIS_HIGH(ATARI5200_AXIS_HIGH),
+        .ATARI5200_SWAP_XY(ATARI5200_SWAP_XY), .ATARI5200_INVERT_X(ATARI5200_INVERT_X),
+        .ATARI5200_INVERT_Y(ATARI5200_INVERT_Y),
+        .INTELLIVISION_AXIS_LOW(INTELLIVISION_AXIS_LOW), .INTELLIVISION_AXIS_HIGH(INTELLIVISION_AXIS_HIGH),
+        .INTELLIVISION_SWAP_XY(INTELLIVISION_SWAP_XY), .INTELLIVISION_INVERT_X(INTELLIVISION_INVERT_X),
+        .INTELLIVISION_INVERT_Y(INTELLIVISION_INVERT_Y)
+    ) decode (
         .raw_type(raw_type), .raw_buttons(raw_buttons), .raw_hat(raw_hat),
+        .raw_axis_x(raw_axis_x), .raw_axis_y(raw_axis_y),
         .supported(profile_supported), .joystick(decoded)
     );
 

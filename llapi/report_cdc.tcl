@@ -35,10 +35,10 @@ namespace eval ::llapi_gate {
     variable source_contract [dict create]
     variable open_files {}
     variable source_hashes [dict create \
-        jaguar_llapi_decode.sv 02c5872cd3ee65223a06e780052597490613dfe0e6072e8401efea1e304b8a59 \
-        jaguar_llapi_port_snapshot.sv fee396580092ca446ce94bfce197759672c85843291ecb129022ab7e4c22f006 \
+        jaguar_llapi_decode.sv dfd56ca1223726778f45c819dfce3ff1cf937c27356409151c075a26c1b27fdd \
+        jaguar_llapi_port_snapshot.sv 353e973927e35461e10a916f6ab92beaaed32b3a3f6ce107dec3eb5882354417 \
         jaguar_llapi_snapshot_cdc.sv 1f0ebbc82232901833fbb61f9e7b1adb4c72914774997031aeba8062f37f89d4 \
-        jaguar_llapi_bridge.sv 85c2b2a5535272819d5369a1a8dea5e5441ad3d2bfbdcf972d461d24604c7834]
+        jaguar_llapi_bridge.sv 555920f12fdf18b88d63d8d1f0a6b659a8e8fcb9acaf22624792f44b16c967ea]
 
     proc fail {message} { error "Jaguar LLAPI CDC gate: $message" }
     proc number {value label} {
