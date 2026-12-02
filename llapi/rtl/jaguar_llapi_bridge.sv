@@ -131,9 +131,18 @@ module jaguar_llapi_bridge #(
         );
     end endgenerate
 
-    assign external_valid = (reset_sys || osd_sys_sync) ? 2'b00 : received_valid;
-    assign joy0 = external_valid[0] ? received_joystick[0] : usb_joy0;
-    assign joy1 = external_valid[1] ? received_joystick[1] : usb_joy1;
+    wire [1:0] active_snapshot = (reset_sys || osd_sys_sync) ? 2'b00 : received_valid;
+    // Decode ownership only after the complete bundle crosses to clk_sys.
+    // The same domain already owns the USB words. Invalid metadata releases
+    // LLAPI for that player, including the Numstick priority indication.
+    jaguar_llapi_input_compose #(.PROFILE(PROFILE)) compose0 (
+        .source_valid(active_snapshot[0]), .snapshot(received_joystick[0]),
+        .usb_joystick(usb_joy0), .external_valid(external_valid[0]), .joystick(joy0)
+    );
+    jaguar_llapi_input_compose #(.PROFILE(PROFILE)) compose1 (
+        .source_valid(active_snapshot[1]), .snapshot(received_joystick[1]),
+        .usb_joystick(usb_joy1), .external_valid(external_valid[1]), .joystick(joy1)
+    );
 
     always @* begin
         user_out = 7'h7f;

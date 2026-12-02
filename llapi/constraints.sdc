@@ -69,10 +69,10 @@ namespace eval ::jaguar_llapi_cdc {
             set key "$port/$leaf"
             if {[dict exists $regs $key]} { fail "duplicate mailbox register $key" }
             if {[regexp {^(holding|dst_joystick)\[([0-9]+)\]$} $leaf -> kind bit]} {
-                if {$bit >= 21 && $bit <= 31} {
+                if {$bit >= 24 && $bit <= 31} {
                     fail "unexpected retained constant payload register: $fullname"
                 }
-                if {$bit > 32 || ($kind eq "dst_joystick" && $bit > 20)} {
+                if {$bit > 32 || ($kind eq "dst_joystick" && $bit > 23)} {
                     fail "unexpected payload index: $fullname"
                 }
             } elseif {![regexp {^(request|acknowledge|ack_meta|ack_sync|request_meta|request_sync|dst_valid|dst_update|previous_valid|invalid_pending|data_pending|latest_joystick\[[0-9]+\])$} $leaf]} {
@@ -84,7 +84,8 @@ namespace eval ::jaguar_llapi_cdc {
             foreach leaf {request acknowledge ack_meta ack_sync request_meta request_sync dst_valid} {
                 reg $port $leaf
             }
-            for {set bit 0} {$bit <= 20} {incr bit} {
+            # Buttons 0..20 and ownership 21..23 are one coherent payload.
+            for {set bit 0} {$bit <= 23} {incr bit} {
                 set source [format {holding[%d]} $bit]
                 set target [format {dst_joystick[%d]} $bit]
                 reg $port $source
@@ -101,12 +102,12 @@ namespace eval ::jaguar_llapi_cdc {
             # and the return handshake's permission to overwrite holding.
             lappend stage_pairs [list $port request_sync acknowledge]
             lappend stage_pairs [list $port ack_sync request]
-            for {set bit 0} {$bit <= 20} {incr bit} {
+            for {set bit 0} {$bit <= 23} {incr bit} {
                 lappend stage_pairs [list $port request_sync [format {dst_joystick[%d]} $bit]]
             }
             lappend stage_pairs [list $port request_sync dst_valid]
         }
-        if {[llength $data_pairs] != 44 || [llength $token_pairs] != 4 || [llength $stage_pairs] != 52} {
+        if {[llength $data_pairs] != 50 || [llength $token_pairs] != 4 || [llength $stage_pairs] != 58} {
             fail "internal coverage contract is inconsistent"
         }
     }

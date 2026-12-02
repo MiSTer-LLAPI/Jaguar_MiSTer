@@ -9,12 +9,23 @@ module tb_controller_profiles;
     reg [7:0] raw_axis_x = 8'h80, raw_axis_y = 8'h80;
     wire supported;
     wire [31:0] joystick;
+    wire [2:0] input_kind, legacy_kind1, legacy_kind2;
     integer checks = 0;
 
     jaguar_llapi_decode #(.PROFILE(3)) dut (
         .raw_type(raw_type), .raw_buttons(raw_buttons), .raw_hat(raw_hat),
         .raw_axis_x(raw_axis_x), .raw_axis_y(raw_axis_y),
-        .supported(supported), .joystick(joystick)
+        .supported(supported), .joystick(joystick), .input_kind(input_kind)
+    );
+    jaguar_llapi_decode #(.PROFILE(1)) legacy1 (
+        .raw_type(raw_type), .raw_buttons(raw_buttons), .raw_hat(raw_hat),
+        .raw_axis_x(raw_axis_x), .raw_axis_y(raw_axis_y),
+        .supported(), .joystick(), .input_kind(legacy_kind1)
+    );
+    jaguar_llapi_decode #(.PROFILE(2)) legacy2 (
+        .raw_type(raw_type), .raw_buttons(raw_buttons), .raw_hat(raw_hat),
+        .raw_axis_x(raw_axis_x), .raw_axis_y(raw_axis_y),
+        .supported(), .joystick(), .input_kind(legacy_kind2)
     );
 
     localparam integer RIGHT = 0, LEFT = 1, DOWN = 2, UP = 3;
@@ -23,13 +34,25 @@ module tb_controller_profiles;
 
     function integer accepted(input integer device_id);
         case (device_id)
-            1, 6, 11, 14, 34, 47: accepted = 1;
+            1, 6, 11, 14, 34, 43, 47: accepted = 1;
             default: accepted = 0;
         endcase
     endfunction
 
     function integer digital(input integer device_id);
         digital = device_id == 1 || device_id == 11 || device_id == 34 || device_id == 47;
+    endfunction
+    function integer analog(input integer device_id);
+        analog = device_id == 6 || device_id == 14;
+    endfunction
+    function [2:0] kind_for_type(input integer device_id);
+        case (device_id)
+            1: kind_for_type = 1;
+            34: kind_for_type = 2;
+            14: kind_for_type = 3;
+            43: kind_for_type = 4;
+            default: kind_for_type = 0;
+        endcase
     endfunction
 
     // Enumerate labelled controls from the source table independently of RTL.
@@ -93,6 +116,10 @@ module tb_controller_profiles;
                 $fatal(1, "profile3 type=%0d raw=%h hat=%0d axes=%0d,%0d valid=%b/%0d joy=%h/%h",
                     raw_type, raw_buttons, raw_hat, raw_axis_x, raw_axis_y,
                     supported, valid_expected, joystick, expected);
+            if (input_kind !== (valid_expected ? kind_for_type(raw_type) : 3'd0) ||
+                legacy_kind1 !== 0 || legacy_kind2 !== 0)
+                $fatal(1, "wrong composition kind type=%0d kind=%0d legacy=%0d/%0d",
+                    raw_type, input_kind, legacy_kind1, legacy_kind2);
             checks = checks + 1;
         end
     endtask
@@ -149,15 +176,18 @@ module tb_controller_profiles;
                 // Independent simultaneous keypad, action and diagonal inputs.
                 raw_buttons = (32'd1 << 8) | (32'd1 << 17) | (32'd1 << 19) | 3;
                 raw_hat = 3; // down-right
-                if (!digital(device_id)) begin
+                if (analog(device_id)) begin
                     raw_axis_x = 201; raw_axis_y = 201;
                 end
-                expected = (32'd1 << KEY1) | (32'd1 << STAR) | (32'd1 << HASH) | 5;
-                target = control_for_raw(device_id, 0); expected[target] = 1;
-                target = control_for_raw(device_id, 1); expected[target] = 1;
+                expected = (32'd1 << KEY1) | (32'd1 << STAR) | (32'd1 << HASH);
+                if (digital(device_id) || analog(device_id)) expected = expected | 5;
+                target = control_for_raw(device_id, 0);
+                if (target >= 0) expected[target] = 1;
+                target = control_for_raw(device_id, 1);
+                if (target >= 0) expected[target] = 1;
                 verify(1, expected);
                 // Digital profiles must ignore even extreme analogue values.
-                if (digital(device_id)) begin
+                if (!analog(device_id)) begin
                     raw_axis_x = 0; raw_axis_y = 255;
                     verify(1, expected);
                     raw_axis_x = 255; raw_axis_y = 0;

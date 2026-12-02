@@ -35,10 +35,11 @@ namespace eval ::llapi_gate {
     variable source_contract [dict create]
     variable open_files {}
     variable source_hashes [dict create \
-        jaguar_llapi_decode.sv dfd56ca1223726778f45c819dfce3ff1cf937c27356409151c075a26c1b27fdd \
-        jaguar_llapi_port_snapshot.sv 353e973927e35461e10a916f6ab92beaaed32b3a3f6ce107dec3eb5882354417 \
+        jaguar_llapi_decode.sv c528fd25117c658a164e0d6dc97c295cebdb49c509e109837d6f2939d6226e4b \
+        jaguar_llapi_port_snapshot.sv bc87e42cc09b935944c060220938197a37800319c5d11cb9bdee40459f15aa3d \
         jaguar_llapi_snapshot_cdc.sv 1f0ebbc82232901833fbb61f9e7b1adb4c72914774997031aeba8062f37f89d4 \
-        jaguar_llapi_bridge.sv 555920f12fdf18b88d63d8d1f0a6b659a8e8fcb9acaf22624792f44b16c967ea]
+        jaguar_llapi_input_compose.sv e5a9d4df239c9cd2ed3f7239e48d7bc647fa960b47a2b99a98501678c958c15d \
+        jaguar_llapi_bridge.sv e8afcd91c7f432294643bbaec713e41b34d18982c6393b01d2f80b3d65896a4f]
 
     proc fail {message} { error "Jaguar LLAPI CDC gate: $message" }
     proc number {value label} {
@@ -292,8 +293,8 @@ namespace eval ::llapi_gate {
         write_text [report_pathname mapped_register_inventory.txt] [join $inventory \n]
         read_sdc
         if {![namespace exists ::jaguar_llapi_cdc] || ![info exists ::jaguar_llapi_cdc::constraint_count] || \
-            $::jaguar_llapi_cdc::constraint_count != 48} {
-            fail "dedicated mailbox constraints were not loaded and applied exactly48times"
+            $::jaguar_llapi_cdc::constraint_count != 54} {
+            fail "dedicated mailbox constraints were not loaded and applied exactly 54 times"
         }
         update_timing_netlist
         report_clocks -file [report_pathname clocks.rpt]
@@ -309,18 +310,18 @@ namespace eval ::llapi_gate {
             foreach pair $::jaguar_llapi_cdc::stage_pairs { check_stage $pair $corner }
             net_report $corner
             report_metastability -nchains 10000 -file [report_pathname "corner${corner}_metastability.rpt"]
-            if {[llength $::llapi_gate::data_records] - $corner_data_before != 44} { fail "incomplete corner coverage" }
+            if {[llength $::llapi_gate::data_records] - $corner_data_before != 50} { fail "incomplete corner coverage" }
             set condition_name [get_operating_conditions_info $condition -display_name]
             if {$condition_name eq ""} { fail "missing readable operating-condition name" }
             lappend corner_records [dict create index $corner condition $condition condition_name $condition_name \
                 model [get_operating_conditions_info $condition -model] \
                 temperature_c [number [get_operating_conditions_info $condition -temperature] temperature] \
                 voltage_mv [number [get_operating_conditions_info $condition -voltage] voltage] \
-                data_paths 44 token_paths 4 control_setup_hold_checks 104 net_constraint_pairs 48]
+                data_paths 50 token_paths 4 control_setup_hold_checks 116 net_constraint_pairs 54]
             incr corner
         }
-        if {[dict size $data_seen] != 44 || [dict size $clocks] != 4 || \
-            $stage_checks != 104*$corner || $net_pairs_checked != 48*$corner} {
+        if {[dict size $data_seen] != 50 || [dict size $clocks] != 4 || \
+            $stage_checks != 116*$corner || $net_pairs_checked != 54*$corner} {
             fail "final path, clock, synchronizer or net-report coverage is incomplete"
         }
         foreach domain {source destination} {
@@ -329,7 +330,7 @@ namespace eval ::llapi_gate {
             }
         }
         dict set result accepted true
-        dict set result total_data_paths 44
+        dict set result total_data_paths 50
         dict set result max_data_path_delay_ns $max_delay
         dict set result failure ""
     }
@@ -359,7 +360,7 @@ namespace eval ::llapi_gate {
         foreach port {0 1} {
             set detected 0
             dict for {key ignored} $data_seen { if {[string match "$port/*" $key]} { incr detected } }
-            lappend perport [jo [dict create port $port expected_data_paths 22 detected_data_paths $detected]]
+            lappend perport [jo [dict create port $port expected_data_paths 25 detected_data_paths $detected]]
         }
         dict set json ports [ja $perport]
         set encoded_clocks [dict create]
@@ -368,8 +369,8 @@ namespace eval ::llapi_gate {
         set contract [dict create]
         dict for {key value} $source_contract { dict set contract $key [js $value] }
         dict set json source_contract_sha256 [jo $contract]
-        dict set json constant_upper_bits [jo [dict create range [js "joystick31:21"] value 0 \
-            required_physical_register_count 0 basis [js "Exact tested RTL hashes; decoder writes only0..20; absent upper holding/destination FFs checked"]]]
+        dict set json constant_upper_bits [jo [dict create range [js "joystick31:24"] value 0 \
+            required_physical_register_count 0 basis [js "Exact tested RTL hashes; snapshot packs buttons0..20 and ownership21..23; absent upper holding/destination FFs checked"]]]
         set first_stage_registers 0
         set second_stage_registers 0
         if {[info exists ::jaguar_llapi_cdc::regs]} {
@@ -385,9 +386,9 @@ namespace eval ::llapi_gate {
         dict set json synchronizer_coverage [jo [dict create expected_chains 4 \
             first_stage_registers $first_stage_registers second_stage_registers $second_stage_registers \
             checked_setup_hold_paths $stage_checks \
-            expected_checks_per_corner 104]]
-        dict set json net_delay_coverage [jo [dict create expected_constraint_pairs 48 \
-            expected_data_pairs 44 expected_token_pairs 4 verified_report_endpoint_pairs $net_pairs_checked \
+            expected_checks_per_corner 116]]
+        dict set json net_delay_coverage [jo [dict create expected_constraint_pairs 54 \
+            expected_data_pairs 50 expected_token_pairs 4 verified_report_endpoint_pairs $net_pairs_checked \
             report_scope [js "Endpoint coverage; full path delay gate is independent of net-only report and net-only exception semantics"]]]
         set encoded {}
         foreach item $corner_records { lappend encoded [record_json $item {index temperature_c voltage_mv data_paths token_paths control_setup_hold_checks net_constraint_pairs}] }
@@ -448,5 +449,5 @@ if {$status} {
     puts stderr $problem
     exit 1
 }
-puts "Jaguar LLAPI physical CDC gate accepted44data paths at every available operating condition."
+puts "Jaguar LLAPI physical CDC gate accepted 50 data paths at every available operating condition."
 exit 0

@@ -824,7 +824,11 @@ reg p1p2pause_active;
 reg old_ps2_stb = 0;
 reg [20:0] keyboard_joystick = 0;
 wire keyboard_joystick_en = status[83];
+`ifdef JAGUAR_LLAPI
+wire numstick_en;
+`else
 wire numstick_en = status[85];
+`endif
 wire swap_p1p2 = status[86];
 `ifdef JAGUAR_LLAPI
 `ifndef JAGUAR_LLAPI_PROFILE
@@ -844,6 +848,13 @@ jaguar_llapi_bridge #(.PROFILE(`JAGUAR_LLAPI_PROFILE)) llapi_bridge
     .usb_joy0(joystick_0), .usb_joy1(joystick_1),
     .joy0(selected_joystick_0), .joy1(selected_joystick_1),
     .external_valid(llapi_input_valid)
+);
+// Suppress the Numstick generator and overlay only for a valid profile-3
+// keypad on the port selected as player 1. Legacy profiles keep their order.
+jaguar_llapi_numstick_policy #(.PROFILE(`JAGUAR_LLAPI_PROFILE)) llapi_numstick
+(
+    .requested(status[85]), .swap_p1p2(swap_p1p2),
+    .external_valid(llapi_input_valid), .enabled(numstick_en)
 );
 wire [31:0] joystick_p1 = swap_p1p2 ? selected_joystick_1 : selected_joystick_0;
 wire [31:0] joystick_p2 = swap_p1p2 ? selected_joystick_0 : selected_joystick_1;

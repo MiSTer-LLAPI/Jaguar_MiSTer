@@ -1,10 +1,18 @@
-# Jaguar: LLAPI integration only
+# Jaguar: LLAPI controller integration
 
 This development branch implements two digital LLAPI controller ports in the
-existing Jaguar core. The maintainer's instruction on 30 November 2026 is to
-integrate LLAPI only. The original menu, status allocation, autofire behaviour,
-keyboard composition, Numstick, player swap, spinner, USB analogue inputs and
-Team Tap logic are preserved. No SNAC or automatic pause feature is added.
+existing Jaguar core. The original LLAPI-only integration was authorized on
+30 November 2026; the controller extension was authorized in three phases on
+2 December. Profile 3 adds per-port controller detection, experimental XY-to-
+direction conversion and same-player USB complements. The original menu,
+status allocation, autofire, keyboard mapping, player swap, spinner, USB analogue
+inputs and Team Tap logic remain in place. Profile 3 gives a valid physical
+keypad priority over Numstick, as described below.
+
+See [CONTROLLER_PROFILES.md](CONTROLLER_PROFILES.md) for all seven controller
+types, the exact action mappings, phase boundaries and hardware-test checklist.
+The new source is experimental. The phase receipts in `validation/` record
+synthetic simulations and source checks, not physical controller compatibility.
 
 The project is part of the maintainer's Enhanced 2.1 work. The protocol driver
 itself is **LLAPI Enhanced 1.2**, copied byte for byte from the accepted Jotego
@@ -17,6 +25,8 @@ invent or claim a protocol driver version 2.1.
   `43a761d77751bd1f84ca5e13d67c47838877539b`.
 - Preparation base: `MiSTer-LLAPI/Jaguar_MiSTer` at
   `d1b6a9d80e576edac57e9b5fc60eb8fe16f0bd38`.
+- Original two-port integration base:
+  `1d6e09f9175ef0ef0defdb9845df0f43c24cdbcc`.
 - Accepted protocol source: `MiSTer-LLAPI/jtcores`, Black Tiger source
   `8c6b9ccff04f45b6ca52bafb6ea3da9f309d3095`, reconstructed accepted source file
   `modules/jtframe/target/mister/hdl/jtframe_llapi_protocol.sv`.
@@ -37,8 +47,8 @@ particular, any earlier menu or autofire proposal is outside the current scope.
 
 | Project | Hardware | Compile-time controller profile |
 |---|---|---|
-| `Jaguar_LLAPI` | Dual SDRAM | 1, current vendor documentary layout |
-| `Jaguar_LLAPI_Single` | Single SDRAM | 1, current vendor documentary layout |
+| `Jaguar_LLAPI` | Dual SDRAM | 3, explicit automatic controller profiles |
+| `Jaguar_LLAPI_Single` | Single SDRAM | 3, explicit automatic controller profiles |
 
 These projects source the respective original QSF and add the LLAPI macro and
 QIP. The original `Jaguar` and `Jaguar_Single` projects remain available with
@@ -73,7 +83,7 @@ behaviour. Do not attach another USER-port peripheral while using LLAPI.
 
 ## Explicit raw-to-Jaguar mapping
 
-Profile 1 uses the vendor's current default Jaguar layout from
+The Jaguar mapping in profiles 1 and 3 uses the vendor's documentary layout from
 [`ulao/DeviceBuddy@ebebde0`, `controllers/jaguar.layout`](https://github.com/ulao/DeviceBuddy/blob/ebebde02951e61784d5d69d52e54f45d07fdb6ca/controllers/jaguar.layout).
 The controller lookup in the same revision identifies Jaguar as `0x0B`.
 The vendor's [integration documentation](https://bliss-box.com/pages/integration)
@@ -99,15 +109,21 @@ BlissSTer.
 | Right, Left, Down, Up | Decoded from HAT | 0, 1, 2, 3 respectively |
 
 HAT values 0–7 select the eight compass directions, including diagonals. All
-other HAT values are neutral. Analogue-axis conversion is disabled; keypad bits
-are never interpreted as arcade Start/Coin or as analogue-derived directions.
+other HAT values are neutral. The digital profiles ignore analogue axes. Only
+the experimental Atari 5200 and Intellivision profiles convert the first XY
+pair into directions; those profiles ignore HAT. The independent Atari Keypad
+ignores all movement inputs. Keypad bits are never interpreted as Start/Coin,
+direction bits, modifiers or implicit button combinations.
 
 Profile 0, or an unknown profile, releases every USER output and disables
 polling. Inputs come from the original HPS USB words. Profile 2 is retained only
 as an explicit historical-table hypothesis with Star on raw bit 2/HID button 3;
-neither project selects it. There is no Star alias, profile auto-detection or
-runtime menu selection. Changing the profile requires an explicitly reviewed
-build and matching physical report evidence.
+neither project selects it. Profile 3 identifies the documented controller type
+from each complete report and applies an explicit per-type mapping. It does not
+guess firmware layouts or alias alternative Star positions. There is no runtime
+profile menu. The analogue limits and orientation are named build-time parameters
+on the bridge, snapshot and decoder; the defaults are documentary starting points,
+not calibration. See the 5200 source conflict in the controller specification.
 
 The base controller's complete 21-bit digital input is covered. This is not a
 claim that every Jaguar-compatible accessory, rotary controller, ProController
@@ -124,8 +140,12 @@ renews the timeout even if no button changes. The extra timeout is 100 ms at
 50 MHz; this is an implementation choice, allowing the accepted driver's
 extended P1 polling acknowledgement, rather than a measured adapter guarantee.
 
-The valid bit and button word cross together through a request/acknowledge
-mailbox. Its holding register remains unchanged until the destination captures
+The valid bit, 21 normalized button bits and 3 capability bits cross together
+through a request/acknowledge mailbox. Capability occupies payload bits 23:21;
+the composer removes it before passing inputs to the Jaguar. Bits 31:24 are
+constant zero. The physical gate covers all 50 dynamic data paths across the
+two ports, including capability and validity, with the original 8 ns bound.
+The holding register remains unchanged until the destination captures
 it and the acknowledgement returns. An invalidation has priority over a later
 reconnection sample, so a quick reconnect cannot erase the intermediate release.
 Reset and OSD entry start a common handshake epoch with asynchronous assertion
@@ -135,8 +155,17 @@ Invalid LLAPI data selects the original HPS USB word for that player. This
 preserves an independent USB controller as a fallback. It does **not** prove
 that the same BlissSTer port returns to USB while an active profile keeps the
 shared LLAPI request asserted; that adapter behaviour needs physical testing.
-The existing player-swap, keyboard, Numstick and pause logic acts after this
-selection, retaining the original core's behaviour.
+For profile 3, the synchronized capability also identifies missing functions:
+Coleco C/Option/Pause, SAC Pause and Intellivision Option/Pause remain available
+from that player's independent HPS/USB input. Atari Keypad replaces only the
+12 keypad bits; the same player's USB directions and actions remain available.
+An unknown capability falls back to USB. No other LLAPI port is borrowed.
+
+After the original player swap, a valid profile-3 keypad assigned to P1 disables
+both Numstick key generation and its display. Presence, not a held key, controls
+that priority; release of the final physical key cannot activate a stale Numstick
+key. Timeout/disconnection restores the requested Numstick state. Profiles 1/2
+retain the original selection and Numstick behaviour.
 
 Immediate repoll is enabled on both ports. Extended poll ACK is enabled only on
 P1. Automatic adapter modes, auxiliary commands and mode writes are disabled.
@@ -149,6 +178,7 @@ Use Icarus Verilog 12 or a compatible installation:
 ```sh
 python3 llapi/check_scope.py --output llapi/reports/scope
 python3 llapi/run_checks.py --output llapi/reports/simulation --jobs 3
+python3 -m unittest discover -s llapi/tests -p 'test_build_gates.py' -v
 ```
 
 `check_scope.py` checks every original tracked source against the pinned base,

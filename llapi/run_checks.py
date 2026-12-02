@@ -55,6 +55,9 @@ def main() -> int:
         ("controller_profiles", "tb_controller_profiles", {}),
         ("controller_matrix", "tb_controller_matrix", {}),
         ("analog_profiles", "tb_analog_profiles", {}),
+        ("input_composition", "tb_input_composition", {}),
+        ("profile3_snapshot_106mhz", "tb_profile3_snapshot", {"DST_HALF_PS": 4701}),
+        ("profile3_snapshot_53mhz", "tb_profile3_snapshot", {"DST_HALF_PS": 9402}),
         ("port_snapshot", "tb_port_snapshot", {}),
         # Original pll_0002.v: 106.363636/53.181818 MHz; half-periods
         # rounded to the testbenches' 1 ps resolution, not exact 106/53 MHz.
@@ -63,6 +66,8 @@ def main() -> int:
         ("serial_106mhz", "tb_serial_bridge", {"PROFILE": 1, "DST_HALF_PS": 4701}),
         ("serial_53mhz", "tb_serial_bridge", {"PROFILE": 1, "DST_HALF_PS": 9402}),
         ("serial_profile_disabled", "tb_serial_bridge", {"PROFILE": 0, "DST_HALF_PS": 4701}),
+        ("serial_profiles_106mhz", "tb_serial_profiles", {"DST_HALF_PS": 4701}),
+        ("serial_profiles_53mhz", "tb_serial_profiles", {"DST_HALF_PS": 9402}),
     ]
 
     def run_case(case: tuple[str, str, dict[str, int]]) -> dict:
@@ -130,7 +135,8 @@ def main() -> int:
         },
         "source_files": {str(p.relative_to(HERE)): sha256(p) for p in inputs},
         "external_source_files": {
-            "rtl/jag_controller_mux.v": sha256(HERE.parent / "rtl" / "jag_controller_mux.v")
+            "rtl/jag_controller_mux.v": sha256(HERE.parent / "rtl" / "jag_controller_mux.v"),
+            "Jaguar.sv": sha256(HERE.parent / "Jaguar.sv"),
         },
         "tests": ordered_results,
         "limits": [
@@ -139,6 +145,10 @@ def main() -> int:
             "Profile 2 is a historical Star-HID3 table hypothesis, not an automatic alias",
             "Profile 3 fixtures use published default layouts and proposed action mappings, not physical captures",
             "Analogue coordinates and boundaries are synthetic; no physical 5200 or Intellivision calibration is claimed",
+            "Atari 5200 uses the chosen sheet/Coleco axis and Start/Pause contract despite conflicting vendor layouts; physical confirmation is pending",
+            "Intellivision disc XY calibration and the actual firmware's 16-position reports remain unverified",
+            "Reserved composition kinds 5-7 must be rejected; this is a simulated validity policy, not hardware acceptance",
+            "Jaguar.sv is source-hashed; these controller tests do not elaborate the complete Jaguar FPGA design",
             "No Quartus compilation, RBF, FPGA timing acceptance or physical validation",
             "Bundled-data CDC still needs physical implementation/constraint review",
             "Top-level and Single/Dual project validation are separate checks",

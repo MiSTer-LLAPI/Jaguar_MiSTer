@@ -99,8 +99,8 @@ def cdc_gate(receipt: Path) -> dict:
     result = json.loads(receipt.read_text())
     if result.get("schema_version") != 1 or result.get("accepted") is not True:
         raise RuntimeError("Missing or rejected structured physical CDC receipt")
-    if result.get("total_data_paths") != 44:
-        raise RuntimeError("CDC receipt does not cover all 44 dynamic registered data paths")
+    if result.get("total_data_paths") != 50:
+        raise RuntimeError("CDC receipt does not cover all 50 dynamic registered data paths")
     bound, delay = result.get("bound_ns"), result.get("max_data_path_delay_ns")
     if (isinstance(bound, bool) or isinstance(delay, bool)
             or not isinstance(bound, (int, float)) or not isinstance(delay, (int, float))

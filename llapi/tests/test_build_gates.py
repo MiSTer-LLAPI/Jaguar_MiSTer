@@ -40,9 +40,10 @@ class AcceptanceGates(unittest.TestCase):
                     self.assertIs(json.loads(output.read_text())["accepted"], accepted)
 
     def test_cdc_requires_complete_finite_routed_proof(self):
-        base = {"schema_version": 1, "accepted": True, "total_data_paths": 44,
+        base = {"schema_version": 1, "accepted": True, "total_data_paths": 50,
                 "bound_ns": 8.0, "max_data_path_delay_ns": 2.5}
-        cases = [({}, True), ({"total_data_paths": 43}, False),
+        cases = [({}, True), ({"total_data_paths": 44}, False),
+                 ({"total_data_paths": 49}, False), ({"total_data_paths": 51}, False),
                  ({"accepted": "true"}, False), ({"accepted": False}, False),
                  ({"bound_ns": 16.0}, False), ({"max_data_path_delay_ns": 8.001}, False),
                  ({"max_data_path_delay_ns": float("nan")}, False),

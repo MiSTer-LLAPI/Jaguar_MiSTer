@@ -2,7 +2,7 @@ name: Jaguar LLAPI only - compile and timing
 
 on:
   push:
-    branches: [integrate-jaguar-llapi-only]
+    branches: [integrate-jaguar-llapi-only, feature/jaguar-llapi-controller-profiles]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.repository == 'MiSTer-LLAPI/Jaguar_MiSTer' && github.ref == 'refs/heads/integrate-jaguar-llapi-only'
+    if: github.repository == 'MiSTer-LLAPI/Jaguar_MiSTer' && (github.ref == 'refs/heads/integrate-jaguar-llapi-only' || github.ref == 'refs/heads/feature/jaguar-llapi-controller-profiles')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

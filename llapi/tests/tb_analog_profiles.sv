@@ -130,6 +130,12 @@ module tb_analog_profiles;
         verify_custom(0, 255, 4'b0010);
         verify_custom(255, 0, 4'b0010);
 
+        // A keypad-only accessory never acquires directions from any axes/HAT,
+        // including when non-default analogue calibration parameters are set.
+        raw_type = 43;
+        verify_custom(0, 255, 4'b0000);
+        verify_custom(255, 0, 4'b0000);
+
         $display("RESULT {\"test\":\"analog_profiles\",\"checks\":%0d,\"status\":\"PASS\"}", checks);
         $finish;
     end

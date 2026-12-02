@@ -82,7 +82,7 @@ module tb_controller_matrix;
     integer controller;
     reg [5:0] expected;
     initial begin
-        for (integer index = 0; index < 6; index = index + 1) begin
+        for (integer index = 0; index < 7; index = index + 1) begin
             case (index)
                 0: controller = 11;
                 1: controller = 47;
@@ -90,6 +90,7 @@ module tb_controller_matrix;
                 3: controller = 34;
                 4: controller = 6;
                 5: controller = 14;
+                6: controller = 43;
             endcase
             raw_type = controller;
             for (integer key = 0; key < 12; key = key + 1) begin

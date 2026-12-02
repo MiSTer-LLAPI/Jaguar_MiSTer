@@ -33,6 +33,7 @@ module jaguar_llapi_port_snapshot #(
     reg [AGE_WIDTH-1:0] age;
     wire profile_supported;
     wire [31:0] decoded;
+    wire [2:0] input_kind;
 
     jaguar_llapi_decode #(
         .PROFILE(PROFILE),
@@ -45,7 +46,7 @@ module jaguar_llapi_port_snapshot #(
     ) decode (
         .raw_type(raw_type), .raw_buttons(raw_buttons), .raw_hat(raw_hat),
         .raw_axis_x(raw_axis_x), .raw_axis_y(raw_axis_y),
-        .supported(profile_supported), .joystick(decoded)
+        .supported(profile_supported), .joystick(decoded), .input_kind(input_kind)
     );
 
     always @(posedge clk_50m or posedge reset) begin
@@ -65,7 +66,9 @@ module jaguar_llapi_port_snapshot #(
             end else if (status_update) begin
                 snapshot_valid <= 1'b1;
                 snapshot_update <= 1'b1;
-                snapshot_joystick <= decoded;
+                // Ownership and buttons cross together in the existing mailbox.
+                // Profiles 1/2 emit kind zero, preserving their original words.
+                snapshot_joystick <= {8'd0, input_kind, decoded[20:0]};
                 age <= 0;
             end else if (snapshot_valid) begin
                 if (age >= TIMEOUT_CYCLES - 1) begin
