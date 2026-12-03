@@ -23,16 +23,18 @@ jobs:
           persist-credentials: false
       - name: Fetch the exact comparison base without full binary history
         run: git fetch --no-tags --depth=1 origin d1b6a9d80e576edac57e9b5fc60eb8fe16f0bd38
-      - name: Install the simulation tool
+      - name: Install the simulation and Tcl regression tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y iverilog
+          sudo apt-get install -y iverilog tcl
       - name: Verify the LLAPI-only scope and exact driver
         run: python3 llapi/check_scope.py --output llapi-reports/scope
       - name: Simulate the decoder, port validity, CDC and actual serial driver
         run: python3 llapi/run_checks.py --output llapi-reports/simulation --jobs 3
       - name: Verify rejection of incomplete and failing timing evidence
         run: python3 -m unittest discover -s llapi/tests -p 'test_build_gates.py' -v
+      - name: Check that CDC path objects remain valid during collection traversal
+        run: tclsh llapi/tests/test_cdc_api.tcl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -40,8 +42,33 @@ jobs:
           path: llapi-reports/
           if-no-files-found: error
 
-  candidate:
+  cdc-toolchain:
     needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BUILD_IMAGE: jotego/jtcore20@sha256:a0397645aeac483f90718c89e5fd491c4889db6e4202bcba7f7f7770e14beb6b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fit a small mailbox fixture and exercise the real Quartus CDC APIs
+        run: |
+          set -euo pipefail
+          docker run --rm --network host --entrypoint /bin/bash \
+            -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e BUILD_IMAGE \
+            -v "$PWD:/jaguar" -w /jaguar "$BUILD_IMAGE" -ec '
+              git config --global --add safe.directory /jaguar
+              python3 llapi/tests/run_cdc_smoke.py --output llapi-reports/cdc-smoke'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Jaguar-LLAPI-CDC-toolchain-regression
+          path: llapi-reports/cdc-smoke/
+          if-no-files-found: error
+
+  candidate:
+    needs: cdc-toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:

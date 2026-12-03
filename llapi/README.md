@@ -179,6 +179,7 @@ Use Icarus Verilog 12 or a compatible installation:
 python3 llapi/check_scope.py --output llapi/reports/scope
 python3 llapi/run_checks.py --output llapi/reports/simulation --jobs 3
 python3 -m unittest discover -s llapi/tests -p 'test_build_gates.py' -v
+tclsh llapi/tests/test_cdc_api.tcl
 ```
 
 `check_scope.py` checks every original tracked source against the pinned base,
@@ -187,8 +188,20 @@ edited top files with LLAPI disabled, for Single and Dual SDRAM. It also checks
 the exact accepted driver hash. It is not a substitute for Quartus elaboration.
 
 The Actions workflow uses the same pinned Quartus 20.1.1 Build 720 Lite image as
-the accepted Jotego builds. It runs the source/simulation gates and compiles the
-two dedicated projects sequentially. It retains original tool reports, project
+the accepted Jotego builds. After the source/simulation gates, it fits a small
+two-port mailbox fixture and runs the actual physical CDC reporter on that
+netlist. This catches Quartus API and collection-lifetime errors before the full
+Jaguar builds. The fixture has its own reports and does not produce an installable
+Jaguar core. Its result validates the reporting toolchain; each complete Jaguar
+fit must still pass its own timing and CDC checks.
+
+The Tcl regression also checks collection lifetime with synthetic objects. That
+local test is not a substitute for the real Quartus fixture or the complete-core
+physical reports. No delay bound, clock constraint or timing acceptance threshold
+is relaxed by either test.
+
+Once the fixture passes, the workflow compiles the two dedicated projects
+sequentially. It retains original tool reports, project
 settings, logs and a source/run/attempt manifest. Only an RBF whose compile,
 five-category timing and dedicated physical CDC checks pass can enter the
 candidate artifact. No workflow in this branch publishes to Update All.
