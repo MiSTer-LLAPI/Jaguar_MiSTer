@@ -189,7 +189,7 @@ def main() -> int:
     info = {"schema_version": 1, "variant": args.variant, "revision": revision,
             "started_at": datetime.now(timezone.utc).isoformat(), "seed": 1,
             "controller_profile": 3, "driver_version": "1.2",
-            "scope": "LLAPI digital integration only; menu and autofire unchanged",
+            "scope": "LLAPI controller profiles plus equivalent Butch command decode; menu, autofire and clocks unchanged",
             "hardware_validation": "pending", "publication": "not_performed",
             "compile_success": False, "five_category_timing_passed": False,
             "physical_cdc_passed": False, "candidate_accepted": False,

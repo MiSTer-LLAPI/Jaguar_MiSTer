@@ -14,6 +14,13 @@ types, the exact action mappings, phase boundaries and hardware-test checklist.
 The new source is experimental. The phase receipts in `validation/` record
 synthetic simulations and source checks, not physical controller compatibility.
 
+The 3 December timing work also reorganizes the Butch DSA command decoder into
+one `case` with the same disjoint command bodies. This is the only additional
+core RTL change: it adds no state or cycles and changes no clocks or constraints.
+The source boundary check reconstructs that exact rewrite from the pinned base;
+the workflow also compares opcode selection and full-module sequential behavior.
+See [TIMING_WORK.md](TIMING_WORK.md) for the evidence and remaining timing gates.
+
 The project is part of the maintainer's Enhanced 2.1 work. The protocol driver
 itself is **LLAPI Enhanced 1.2**, copied byte for byte from the accepted Jotego
 implementation. These are separate version numbers; this branch does not
@@ -177,15 +184,18 @@ Use Icarus Verilog 12 or a compatible installation:
 
 ```sh
 python3 llapi/check_scope.py --output llapi/reports/scope
+python3 llapi/tests/run_butch_equivalence.py --output llapi/reports/butch-equivalence
 python3 llapi/run_checks.py --output llapi/reports/simulation --jobs 3
 python3 -m unittest discover -s llapi/tests -p 'test_build_gates.py' -v
 tclsh llapi/tests/test_cdc_api.tcl
 ```
 
-`check_scope.py` checks every original tracked source against the pinned base,
+`check_scope.py` checks the original tracked sources against the pinned base,
 the unchanged menu bytes and four real-preprocessor comparisons of the two
-edited top files with LLAPI disabled, for Single and Dual SDRAM. It also checks
-the exact accepted driver hash. It is not a substitute for Quartus elaboration.
+edited top files with LLAPI disabled, for Single and Dual SDRAM. The sole extra
+exception is the exact body-preserving Butch command rewrite: any further byte
+change in that file fails its structural proof. The checker also verifies the
+exact accepted driver hash. It is not a substitute for Quartus elaboration.
 
 The Actions workflow uses the same pinned Quartus 20.1.1 Build 720 Lite image as
 the accepted Jotego builds. After the source/simulation gates, it fits a small

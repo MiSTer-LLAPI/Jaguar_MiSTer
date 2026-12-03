@@ -1,4 +1,4 @@
-name: Jaguar LLAPI only - compile and timing
+name: Jaguar LLAPI - compile, timing and CDC
 
 on:
   push:
@@ -27,8 +27,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y iverilog tcl
-      - name: Verify the LLAPI-only scope and exact driver
+      - name: Verify the LLAPI boundary, exact driver and equivalent Butch rewrite
         run: python3 llapi/check_scope.py --output llapi-reports/scope
+      - name: Compare Butch command selection and complete sequential behavior against the base
+        run: python3 llapi/tests/run_butch_equivalence.py --output llapi-reports/butch-equivalence
       - name: Simulate the decoder, port validity, CDC and actual serial driver
         run: python3 llapi/run_checks.py --output llapi-reports/simulation --jobs 3
       - name: Verify rejection of incomplete and failing timing evidence

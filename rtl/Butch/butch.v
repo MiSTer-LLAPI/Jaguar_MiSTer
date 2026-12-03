@@ -1928,7 +1928,10 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 			toc_read_pending_rsp <= 1'b0;
 			spin_up_pending_rsp <= 1'b0;
 			mode_pending_rsp <= 1'b0;
-			if (din[15:8]==8'h01) begin  // Play Title
+			// Disjoint opcodes: keep the original bodies and update priority,
+			// while expressing the command selection as a parallel case.
+			case (din[15:8])
+			8'h01: begin  // Play Title
 				unhandled <= 1'b0;
 				abplay <= 1'b0;
 				ab_found_pending_rsp <= 1'b0;
@@ -1972,7 +1975,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					updabs_req <= 1'b1;
 				end
 			end
-			if (din[15:8]==8'h02) begin  // Stop
+			8'h02: begin  // Stop
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= !play; // |= 0x2000
@@ -2018,7 +2021,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				pause_mode_indicator <= 1'b0;
 				spinpause <= 1'b0;
 			end
-			if (din[15:8]==8'h03) begin  // Read TOC
+			8'h03: begin  // Read TOC
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2092,7 +2095,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					ds_resp_size <= 3'h5;
 				end
 			end
-			if (din[15:8]==8'h04) begin  // Pause
+			8'h04: begin  // Pause
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 //				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2104,7 +2107,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				pause <= 1'b1;
 				pause_mode_indicator <= 1'b1;
 			end
-			if (din[15:8]==8'h05) begin  // Pause Release
+			8'h05: begin  // Pause Release
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 //				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2118,7 +2121,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				goto_found_pending_rsp <= 1'b0;
 				spinpause <= 1'b0;
 			end
-			if (din[15:8]==8'h09) begin  // Get Title Length
+			8'h09: begin  // Get Title Length
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				ds_resp_idx <= 3'h0;
@@ -2134,7 +2137,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					title_len_pending_rsp <= 1'b1;
 				end
 			end
-			if (din[15:8]==8'h0A) begin  // Open Tray
+			8'h0A: begin  // Open Tray
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2143,7 +2146,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h1;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h0B) begin  // Close Tray
+			8'h0B: begin  // Close Tray
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2152,12 +2155,12 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h1;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h0C) begin  // Reserved
+			8'h0C: begin  // Reserved
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				queue_dsa_error(DSA_ERR_ILLEGAL_CMD);
 			end
-			if (din[15:8]==8'h0D) begin  // Get Complete Time
+			8'h0D: begin  // Get Complete Time
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2168,7 +2171,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h3;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h10) begin  // 0x10 Goto ABS Min
+			8'h10: begin  // 0x10 Goto ABS Min
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				ds_resp_idx <= 3'h0;
@@ -2181,7 +2184,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					sminutes <= din[6:0];
 				end
 			end
-			if (din[15:8]==8'h11) begin  // 0x10 Goto ABS Sec
+			8'h11: begin  // 0x10 Goto ABS Sec
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				ds_resp_idx <= 3'h0;
@@ -2194,7 +2197,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					sseconds <= din[5:0];
 				end
 			end
-			if (din[15:8]==8'h12) begin  // 0x10 Goto ABS Frame
+			8'h12: begin  // 0x10 Goto ABS Frame
 				unhandled <= 1'b0;
 				abplay <= 1'b0;
 				ab_found_pending_rsp <= 1'b0;
@@ -2238,7 +2241,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					spinpause <= 1'b0;
 				end
 			end
-			if (din[15:8]==8'h14) begin  // Read Long TOC
+			8'h14: begin  // Read Long TOC
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2261,7 +2264,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					updrespa <= 9'h111;//9'h511;// Had meant to use d511 not h511. TODO: Test with d511 or keep h111=d273
 				end
 			end
-			if (din[15:8]==8'h15) begin  // Set Mode
+			8'h15: begin  // Set Mode
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 //				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2279,7 +2282,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				end
 				i2s3w <= 1'b1;
 			end
-			if (din[15:8]==8'h16) begin  // Get Last Error
+			8'h16: begin  // Get Last Error
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2288,7 +2291,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h1;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h17) begin  // Clear Error
+			8'h17: begin  // Clear Error
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2298,7 +2301,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_loop <= 7'h0;
 				dsa_last_error <= 8'h00;
 			end
-			if (din[15:8]==8'h18) begin  // Spin Up
+			8'h18: begin  // Spin Up
 				unhandled <= 1'b0;
 				abplay <= 1'b0;
 				ab_found_pending_rsp <= 1'b0;
@@ -2341,7 +2344,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					updabs_req <= 1'b1;
 				end
 			end
-			if (din[15:8]==8'h20) begin  // Play A Time To B Time Start Min
+			8'h20: begin  // Play A Time To B Time Start Min
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				clear_dsa_runtime_events();
@@ -2355,7 +2358,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				abplay <= 1'b0;
 				abaminutes <= din[6:0];
 			end
-			if (din[15:8]==8'h21) begin  // Play A Time To B Time Start Sec
+			8'h21: begin  // Play A Time To B Time Start Sec
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				clear_dsa_runtime_events();
@@ -2369,7 +2372,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				abplay <= 1'b0;
 				abaseconds <= din[5:0];
 			end
-			if (din[15:8]==8'h22) begin  // Play A Time To B Time Start Frame
+			8'h22: begin  // Play A Time To B Time Start Frame
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				clear_dsa_runtime_events();
@@ -2383,7 +2386,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				abplay <= 1'b0;
 				abaframes <= din[6:0];
 			end
-			if (din[15:8]==8'h23) begin  // Play A Time To B Time Stop Min
+			8'h23: begin  // Play A Time To B Time Stop Min
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				clear_dsa_runtime_events();
@@ -2397,7 +2400,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				abplay <= 1'b0;
 				abbminutes <= din[6:0];
 			end
-			if (din[15:8]==8'h24) begin  // Play A Time To B Time Stop Sec
+			8'h24: begin  // Play A Time To B Time Stop Sec
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				clear_dsa_runtime_events();
@@ -2411,7 +2414,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				abplay <= 1'b0;
 				abbseconds <= din[5:0];
 			end
-			if (din[15:8]==8'h25) begin  // Play A Time To B Time Stop Frame / Commit
+			8'h25: begin  // Play A Time To B Time Stop Frame / Commit
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				ds_resp_idx <= 3'h0;
@@ -2462,7 +2465,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					spinpause <= 1'b0;
 				end
 			end
-			if (din[15:8]==8'h26) begin  // Release A Time To B Time
+			8'h26: begin  // Release A Time To B Time
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000 // too fast - wait for seek time
@@ -2474,7 +2477,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				abseek <= 8'h0;
 				ab_found_pending_rsp <= 1'b0;
 			end
-			if (din[15:8]==8'h30) begin  // Get Disc identifiers - not implemented
+			8'h30: begin  // Get Disc identifiers - not implemented
 				unhandled <= 1'b1;
 				butch_reg[0][12] <= 1'b1;
 				butch_reg[0][13] <= 1'b1;
@@ -2491,12 +2494,12 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					ds_resp_size <= 3'h5;
 				end
 			end
-			if ((din[15:8] >= 8'h40) && (din[15:8] <= 8'h44)) begin  // Reserved
+			8'h40, 8'h41, 8'h42, 8'h43, 8'h44: begin  // Reserved
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1;
 				queue_dsa_error(DSA_ERR_ILLEGAL_CMD);
 			end
-			if (din[15:8]==8'h50) begin  // Get Disc Status
+			8'h50: begin  // Get Disc Status
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2505,7 +2508,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h1;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h51) begin  // Set Volume - not implemented
+			8'h51: begin  // Set Volume - not implemented
 				unhandled <= 1'b1;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2514,7 +2517,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h1;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h54) begin  // Get Max Session - not implemented
+			8'h54: begin  // Get Max Session - not implemented
 				unhandled <= 1'b1;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2527,7 +2530,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 					ds_resp[0] <= 32'h5400 | dsa_visible_session_count;
 				end
 			end
-			if (din[15:8]==8'h6A) begin  // Clear TOC - not implemented
+			8'h6A: begin  // Clear TOC - not implemented
 				unhandled <= 1'b1;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				butch_reg[0][13] <= 1'b1; // |= 0x2000
@@ -2536,7 +2539,7 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				ds_resp_size <= 3'h1;
 				ds_resp_loop <= 7'h0;
 			end
-			if (din[15:8]==8'h70) begin  // Set DAC Mode
+			8'h70: begin  // Set DAC Mode
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1; // |= 0x1000
 				ds_resp_idx <= 3'h0;
@@ -2561,11 +2564,13 @@ hackwait <= (seek_count==4'h1) || (seek_count==4'h4);
 				//81 I2S - CD-ROM mode      CD-ROM mode
 				//82 EIAJ CD-ROM mode       CD-ROM mode
 			end
-			if ((din[15:8] >= 8'hF0) && (din[15:8] <= 8'hF4)) begin
+			8'hF0, 8'hF1, 8'hF2, 8'hF3, 8'hF4: begin
 				unhandled <= 1'b0;
 				butch_reg[0][12] <= 1'b1;
 				queue_dsa_error(DSA_ERR_ILLEGAL_CMD);
 			end
+			default: begin end
+			endcase
 			//    0xa0-0xaf User Define (???)
 			//    0xf0 Service
 			//    0xf1 Sledge

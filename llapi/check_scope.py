@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check the LLAPI-only boundary against the pinned Jaguar preparation base."""
+"""Check LLAPI boundaries and the exact equivalent Butch command transformation."""
 from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = "d1b6a9d80e576edac57e9b5fc60eb8fe16f0bd38"
 DRIVER_SHA256 = "e25b23648bab350b452ddf95bc0c02bc0d53407a7751d3ca95de125f6c5de88a"
 MODIFIED_BASE_FILES = {"Jaguar.sv", "sys/sys_top.v"}
+STRUCTURAL_BASE_FILES = {"rtl/Butch/butch.v"}
 NEW_ROOT_FILES = {"Jaguar_LLAPI.qpf", "Jaguar_LLAPI.qsf",
                   "Jaguar_LLAPI_Single.qpf", "Jaguar_LLAPI_Single.qsf", "sys/pll_q20.qip"}
 
@@ -45,8 +47,18 @@ def main() -> int:
     base_names = git("ls-tree", "-r", "--name-only", BASE).decode().splitlines()
     changed_names = git("diff", "--name-only", BASE, "--").decode().splitlines()
     changed = sorted(set(changed_names).intersection(base_names))
-    if set(changed) != MODIFIED_BASE_FILES:
+    if set(changed) != MODIFIED_BASE_FILES | STRUCTURAL_BASE_FILES:
         raise RuntimeError(f"Unexpected changes to pinned base: {changed}")
+    # This is not a blanket exception for Butch changes. Reconstruct the one
+    # reviewed if-to-case rewrite from the pinned, hash-checked original and
+    # compare the entire candidate file byte for byte. The workflow additionally
+    # runs exhaustive four-state opcode selection and full-module differential
+    # simulation. No other core RTL, state, latency or constraint change is allowed.
+    spec = importlib.util.spec_from_file_location(
+        "butch_equivalence", ROOT / "llapi/tests/run_butch_equivalence.py")
+    butch_check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(butch_check)
+    butch_proof = butch_check.verify_butch_transform(ROOT, BASE)
     actual_names = git("ls-files", "--cached", "--others", "--exclude-standard").decode().splitlines()
     new_names = sorted(set(actual_names) - set(base_names))
     invalid_new = [n for n in new_names if n not in NEW_ROOT_FILES
@@ -93,10 +105,11 @@ def main() -> int:
         qsf = (ROOT / (project + ".qsf")).read_text()
         if f"source {base}.qsf" not in qsf or '"JAGUAR_LLAPI_PROFILE=3"' not in qsf:
             raise RuntimeError(f"Unexpected LLAPI project/profile: {project}")
-    result = {"status": "PASS_LLAPI_ONLY_SCOPE", "base_commit": BASE,
+    result = {"status": "PASS_LLAPI_AND_EQUIVALENT_BUTCH_SCOPE", "base_commit": BASE,
               "modified_base_files": changed, "new_files": new_names,
               "menu_sha256": digest(menu[0]), "accepted_driver_sha256": digest(driver),
               "macro_off_comparisons": comparisons,
+              "structural_core_transformations": [butch_proof],
               "unchanged_base_file_count": len(base_names) - len(changed),
               "limits": ["Source preservation check, not FPGA compilation or a physical controller test"]}
     (args.output / "SCOPE.json").write_text(json.dumps(result, indent=2) + "\n")
