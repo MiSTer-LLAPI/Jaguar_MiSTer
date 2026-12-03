@@ -34,12 +34,14 @@ assign ADC_BUS  = 'Z;
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 
+`ifndef JAGUAR_LLAPI
 assign USER_OUT[0] = 1'b1;
 assign USER_OUT[2] = 1'b1;
 assign USER_OUT[3] = 1'b1;
 assign USER_OUT[4] = 1'b1;
 assign USER_OUT[5] = 1'b1;
 assign USER_OUT[6] = 1'b1;
+`endif
 
 assign VGA_F1 = vga_field;
 assign VGA_SCALER = 0;
@@ -656,8 +658,14 @@ wire [15:0] aud_16_r;
 
 wire ser_data_in;
 wire ser_data_out;
+`ifdef JAGUAR_LLAPI
+// The dedicated LLAPI build owns USER_IO; JagLink is unavailable in this variant.
+assign ser_data_in = 1'b1;
+assign USER_OUT = llapi_user_out;
+`else
 assign ser_data_in = USER_IN[2];
 assign USER_OUT[1] = ser_data_out;
+`endif
 
 wire m68k_clk;
 wire [23:1] m68k_addr;
@@ -818,8 +826,31 @@ reg [20:0] keyboard_joystick = 0;
 wire keyboard_joystick_en = status[83];
 wire numstick_en = status[85];
 wire swap_p1p2 = status[86];
+`ifdef JAGUAR_LLAPI
+`ifndef JAGUAR_LLAPI_PROFILE
+`define JAGUAR_LLAPI_PROFILE 0
+`endif
+// Digital input only: retain the original menu, analogue inputs, keyboard,
+// Numstick, player swap, shared pause, Team Tap and additional USB players.
+wire [6:0] llapi_user_out;
+wire [1:0] llapi_input_valid;
+wire [31:0] selected_joystick_0, selected_joystick_1;
+jaguar_llapi_bridge #(.PROFILE(`JAGUAR_LLAPI_PROFILE)) llapi_bridge
+(
+    .clk_50m(CLK_50M), .clk_sys(clk_sys),
+    .reset_async(reset | ~pll_locked),
+    .osd_active(OSD_STATUS), .vblank(vblank),
+    .user_in(USER_IN), .user_out(llapi_user_out),
+    .usb_joy0(joystick_0), .usb_joy1(joystick_1),
+    .joy0(selected_joystick_0), .joy1(selected_joystick_1),
+    .external_valid(llapi_input_valid)
+);
+wire [31:0] joystick_p1 = swap_p1p2 ? selected_joystick_1 : selected_joystick_0;
+wire [31:0] joystick_p2 = swap_p1p2 ? selected_joystick_0 : selected_joystick_1;
+`else
 wire [31:0] joystick_p1 = swap_p1p2 ? joystick_1 : joystick_0;
 wire [31:0] joystick_p2 = swap_p1p2 ? joystick_0 : joystick_1;
+`endif
 wire [31:0] joystick_p1_combined = joystick_p1 | (keyboard_joystick_en ? {11'd0, keyboard_joystick} : 32'd0);
 wire [15:0] analog_p1_l = swap_p1p2 ? analog_1_l : analog_0_l;
 wire [15:0] analog_p1_r = swap_p1p2 ? analog_1_r : analog_0_r;

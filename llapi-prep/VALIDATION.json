@@ -1,0 +1,44 @@
+{
+  "status": "PASS_PREPARATORY_DIGITAL_SIMULATIONS_ONLY",
+  "checked_at": "2026-11-30T12:21:44.442348+00:00",
+  "upstream_repository": "https://github.com/MiSTer-devel/Jaguar_MiSTer",
+  "upstream_commit": "43a761d77751bd1f84ca5e13d67c47838877539b",
+  "upstream_tree": "a1515a9f89c5876fdc9c0f201b03eaf8773499ec",
+  "upstream_tracked_files_unchanged": true,
+  "simulator": "Icarus Verilog 12.0",
+  "source_files": {
+    "rtl/jaguar_input_frontend.sv": "cd32fde35c17e3532c7c415711791a48ec16e861a868e816df09f229522b8d98",
+    "rtl/jaguar_user_port_owner.sv": "26a1b5e6ab1860fbe28574bf0f7565deabc085479a8fc540cd7634e216d76b3b",
+    "run_checks.py": "4c399f38a449a0195a0a1cac367e46cdf3602202b652d5bcf1430399c44bf09f",
+    "tests/tb_input_frontend.sv": "f9b612501420e699c270c084ed6cad293fec7e4da911e8acb2f13696e106eac1",
+    "tests/tb_user_port_owner.sv": "9d38e1bfa4f16031b1f5e5528ffd79b78f1b2da8b68bd9a64dae036d2068a18b"
+  },
+  "results": {
+    "input_vectors": 2466,
+    "original_matrix_checks": 24660,
+    "user_port_checks": 578,
+    "owner_transitions": 16,
+    "rapid_change_cycles": 256
+  },
+  "portable_source_output_paths": "PASS with both source and output outside the preparation checkout",
+  "original_files": {
+    "Jaguar.sv": "a668253ca0b12632be59497fc2ad1aed2eaebdce696ffdcbf7c3e416d7b89169",
+    "rtl/jaguar.v": "172b7a504fab3d9fc645c4bb7f327c0a08d74c258ef438cff81a15e0aa7e16e1",
+    "rtl/jag_controller_mux.v": "61eef1ee1d1db87f7b22fa825a62254a806e248c57a71d7495429dcef84b75ba",
+    "sys/sys_top.v": "9bc5562bcc9d923aa3bff1a9c976c52492edb9ef981f428b7a4101c919a711b8",
+    "Jaguar.qsf": "9725c6f5102efa9831e146e0dbcfb080bbc6b0cb121b4bf5c7931567cd88121a",
+    "Jaguar_Single.qsf": "91056ecf1f589da245ebe817214f4f0481b7a5bf13836d0f9d96f403cb8d2a51",
+    "Jaguar.sdc": "c7b2373a9c3b196dd298198ee626d2fba1f21340a5ba38d4a38018790710ac30",
+    "Jaguar_Single.sdc": "c7b2373a9c3b196dd298198ee626d2fba1f21340a5ba38d4a38018790710ac30",
+    "files.qip": "27bd9897acb27b11b18d18aa2878dcd5a0468a8d06c7a8e2ed4a5d4a4a5224e3",
+    "files_Single.qip": "3713dd6978d6eec6f9b1b3427630f002acaba1455f31a866d5ff5a77d0018895"
+  },
+  "limits": [
+    "No raw LLAPI Jaguar button decoder or CDC integrated",
+    "No native Jaguar SNAC reader or adapter pinout implemented",
+    "No upstream source/QIP/menu modification",
+    "No Quartus build, RBF, STA, timing acceptance, publication or hardware validation",
+    "sys_top SW[1] can override USER_IO 2/4/5 with HDMI audio independently of this adapter"
+  ],
+  "full_local_checks_sha256": "ab9d20d0c53ea97d768251476a5cd8c79a332697aebb57ad1a6e34b4a84dfc33"
+}
