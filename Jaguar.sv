@@ -837,7 +837,7 @@ wire swap_p1p2 = status[86];
 // Digital input only: retain the original menu, analogue inputs, keyboard,
 // Numstick, player swap, shared pause, Team Tap and additional USB players.
 wire [6:0] llapi_user_out;
-wire [1:0] llapi_input_valid;
+wire [1:0] llapi_input_valid, llapi_keypad_valid;
 wire [31:0] selected_joystick_0, selected_joystick_1;
 jaguar_llapi_bridge #(.PROFILE(`JAGUAR_LLAPI_PROFILE)) llapi_bridge
 (
@@ -847,14 +847,14 @@ jaguar_llapi_bridge #(.PROFILE(`JAGUAR_LLAPI_PROFILE)) llapi_bridge
     .user_in(USER_IN), .user_out(llapi_user_out),
     .usb_joy0(joystick_0), .usb_joy1(joystick_1),
     .joy0(selected_joystick_0), .joy1(selected_joystick_1),
-    .external_valid(llapi_input_valid)
+    .external_valid(llapi_input_valid), .external_keypad_valid(llapi_keypad_valid)
 );
 // Suppress the Numstick generator and overlay only for a valid profile-3
 // keypad on the port selected as player 1. Legacy profiles keep their order.
 jaguar_llapi_numstick_policy #(.PROFILE(`JAGUAR_LLAPI_PROFILE)) llapi_numstick
 (
     .requested(status[85]), .swap_p1p2(swap_p1p2),
-    .external_valid(llapi_input_valid), .enabled(numstick_en)
+    .keypad_valid(llapi_keypad_valid), .enabled(numstick_en)
 );
 wire [31:0] joystick_p1 = swap_p1p2 ? selected_joystick_1 : selected_joystick_0;
 wire [31:0] joystick_p2 = swap_p1p2 ? selected_joystick_0 : selected_joystick_1;

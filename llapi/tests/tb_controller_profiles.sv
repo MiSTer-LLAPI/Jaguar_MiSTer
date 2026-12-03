@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 `timescale 1ns/1ps
-// Documentary fixtures: Bliss-Box button layouts rows 75-81 (FW3/4),
+// Documentary fixtures: Bliss-Box button layouts rows 74-81 (FW3/4),
 // DeviceBuddy ebebde0 controller IDs. These are not physical report captures.
 module tb_controller_profiles;
     reg [7:0] raw_type = 0;
@@ -34,13 +34,13 @@ module tb_controller_profiles;
 
     function integer accepted(input integer device_id);
         case (device_id)
-            1, 6, 11, 14, 34, 43, 47: accepted = 1;
+            1, 4, 6, 11, 14, 34, 43, 47: accepted = 1;
             default: accepted = 0;
         endcase
     endfunction
 
     function integer digital(input integer device_id);
-        digital = device_id == 1 || device_id == 11 || device_id == 34 || device_id == 47;
+        digital = device_id == 1 || device_id == 4 || device_id == 11 || device_id == 34 || device_id == 47;
     endfunction
     function integer analog(input integer device_id);
         analog = device_id == 6 || device_id == 14;
@@ -51,6 +51,7 @@ module tb_controller_profiles;
             34: kind_for_type = 2;
             14: kind_for_type = 3;
             43: kind_for_type = 4;
+            4: kind_for_type = 5;
             default: kind_for_type = 0;
         endcase
     endfunction
@@ -59,7 +60,12 @@ module tb_controller_profiles;
     function integer control_for_raw(input integer device_id, input integer raw_bit);
         begin
             control_for_raw = -1;
-            if (raw_bit >= 8 && raw_bit <= 16)
+            if (device_id == 4) begin
+                // FW3/4 row74 has exactly two physical actions, no keypad.
+                // The old FW1/2 "both buttons" bit must not become Jaguar C.
+                if (raw_bit == 0) control_for_raw = A;
+                if (raw_bit == 1) control_for_raw = B;
+            end else if (raw_bit >= 8 && raw_bit <= 16)
                 control_for_raw = KEY1 + raw_bit - 8;
             else case (raw_bit)
                 17: control_for_raw = STAR;
@@ -129,7 +135,7 @@ module tb_controller_profiles;
     integer target;
     initial begin
         // Unsupported IDs may carry arbitrary data: none may activate a button.
-        // This explicitly rejects plain SNES 27, FC NTT 71 and error IDs.
+        // This explicitly rejects plain SNES 27, FC NTT 71, A7800FB 77 and errors.
         raw_buttons = 32'hffffffff;
         raw_hat = 0;
         for (integer device_id = 0; device_id < 256; device_id = device_id + 1) begin
@@ -179,7 +185,8 @@ module tb_controller_profiles;
                 if (analog(device_id)) begin
                     raw_axis_x = 201; raw_axis_y = 201;
                 end
-                expected = (32'd1 << KEY1) | (32'd1 << STAR) | (32'd1 << HASH);
+                expected = device_id == 4 ? 0 :
+                    (32'd1 << KEY1) | (32'd1 << STAR) | (32'd1 << HASH);
                 if (digital(device_id) || analog(device_id)) expected = expected | 5;
                 target = control_for_raw(device_id, 0);
                 if (target >= 0) expected[target] = 1;

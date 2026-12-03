@@ -64,6 +64,7 @@ set_instance_assignment -name VIRTUAL_PIN ON -to usb_joy1[*]
 set_instance_assignment -name VIRTUAL_PIN ON -to joy0[*]
 set_instance_assignment -name VIRTUAL_PIN ON -to joy1[*]
 set_instance_assignment -name VIRTUAL_PIN ON -to external_valid[*]
+set_instance_assignment -name VIRTUAL_PIN ON -to external_keypad_valid[*]
 '''
 
 SDC = '''# External clocks avoid importing the complete Jaguar PLL/platform.

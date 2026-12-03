@@ -29,7 +29,8 @@ module jaguar_llapi_bridge #(
     input  wire [31:0] usb_joy1,
     output wire [31:0] joy0,
     output wire [31:0] joy1,
-    output wire [1:0]  external_valid
+    output wire [1:0]  external_valid,
+    output wire [1:0]  external_keypad_valid
 );
     // Common asynchronous assertion prevents mismatched handshake epochs.
     // Each domain releases its own reset after two local clocks.
@@ -134,14 +135,17 @@ module jaguar_llapi_bridge #(
     wire [1:0] active_snapshot = (reset_sys || osd_sys_sync) ? 2'b00 : received_valid;
     // Decode ownership only after the complete bundle crosses to clk_sys.
     // The same domain already owns the USB words. Invalid metadata releases
-    // LLAPI for that player, including the Numstick priority indication.
+    // LLAPI for that player. Keypad capability independently controls Numstick;
+    // a connected Atari 7800 remains valid without claiming a numeric keypad.
     jaguar_llapi_input_compose #(.PROFILE(PROFILE)) compose0 (
         .source_valid(active_snapshot[0]), .snapshot(received_joystick[0]),
-        .usb_joystick(usb_joy0), .external_valid(external_valid[0]), .joystick(joy0)
+        .usb_joystick(usb_joy0), .external_valid(external_valid[0]),
+        .keypad_valid(external_keypad_valid[0]), .joystick(joy0)
     );
     jaguar_llapi_input_compose #(.PROFILE(PROFILE)) compose1 (
         .source_valid(active_snapshot[1]), .snapshot(received_joystick[1]),
-        .usb_joystick(usb_joy1), .external_valid(external_valid[1]), .joystick(joy1)
+        .usb_joystick(usb_joy1), .external_valid(external_valid[1]),
+        .keypad_valid(external_keypad_valid[1]), .joystick(joy1)
     );
 
     always @* begin

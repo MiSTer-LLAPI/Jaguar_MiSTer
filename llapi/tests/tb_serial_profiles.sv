@@ -14,18 +14,24 @@ module tb_serial_profiles #(
     reg [6:0] remote_out = 7'h7f;
     wire [6:0] user_out;
     wire [6:0] user_in = remote_out & user_out;
-    // Poison both USB keypad and upper bits. Valid LLAPI must replace the
-    // former and strip metadata/upper bits, while invalid input returns all USB.
+    // Poison both USB keypad and upper bits. A valid LLAPI keypad replaces the
+    // former; Atari7800 keeps USB keypad ownership. Metadata never reaches games.
     reg [31:0] usb0 = 32'ha01fffff, usb1 = 32'hc01555ff;
     wire [31:0] joy0, joy1;
-    wire [1:0] valid;
+    wire [1:0] valid, keypad_valid;
+    reg swap_p1p2 = 0;
+    wire numstick_enabled;
     integer reports = 0, checks = 0, atomic_checks = 0;
 
     jaguar_llapi_bridge #(.PROFILE(3)) dut (
         .clk_50m(clk_50m), .clk_sys(clk_sys), .reset_async(reset),
         .osd_active(osd), .vblank(1'b0), .user_in(user_in), .user_out(user_out),
         .usb_joy0(usb0), .usb_joy1(usb1), .joy0(joy0), .joy1(joy1),
-        .external_valid(valid)
+        .external_valid(valid), .external_keypad_valid(keypad_valid)
+    );
+    jaguar_llapi_numstick_policy #(.PROFILE(3)) numstick_policy (
+        .requested(1'b1), .swap_p1p2(swap_p1p2), .keypad_valid(keypad_valid),
+        .enabled(numstick_enabled)
     );
 
     localparam [31:0] RIGHT=32'h1, LEFT=32'h2, DOWN=32'h4, UP=32'h8,
@@ -45,6 +51,7 @@ module tb_serial_profiles #(
             2: composed = {11'd0, golden[20:9], usb_word[8], golden[7:0]};
             3: composed = {11'd0, golden[20:9], usb_word[8:7], golden[6:0]};
             4: composed = {11'd0, golden[20:9], usb_word[8:0]};
+            5: composed = {11'd0, usb_word[20:6], golden[5:0]};
             default: composed = 32'hxxxxxxxx;
         endcase
     endfunction
@@ -81,10 +88,12 @@ module tb_serial_profiles #(
                     matches_old = old_valid[p] &&
                         observed_mailbox[23:21] === old_kind[p] &&
                         observed_mailbox[20:0] === old_word[p][20:0] &&
+                        keypad_valid[p] === (old_kind[p] != 5) &&
                         observed_joy === composed(old_kind[p], old_word[p], observed_usb);
                     matches_new = pending[p] && pending_valid[p] && publishable[p] &&
                         observed_mailbox[23:21] === next_kind[p] &&
                         observed_mailbox[20:0] === next_word[p][20:0] &&
+                        keypad_valid[p] === (next_kind[p] != 5) &&
                         observed_joy === composed(next_kind[p], next_word[p], observed_usb);
                     if (!(matches_old || matches_new))
                         $fatal(1, "port %0d non-atomic kind/data/composition: mailbox=%h joy=%h old=%h/%0d new=%h/%0d publishable=%b",
@@ -93,6 +102,8 @@ module tb_serial_profiles #(
                     if (observed_joy[31:21] !== 0 || observed_mailbox[31:24] !== 0)
                         $fatal(1, "port %0d metadata or upper bits reached game inputs", p);
                 end else if (valid[p] === 1'b0) begin
+                    if (keypad_valid[p] !== 0)
+                        $fatal(1, "port %0d invalid input retained keypad priority", p);
                     if (observed_joy !== observed_usb)
                         $fatal(1, "port %0d invalid input did not restore the complete USB word", p);
                     if (old_valid[p] && !allow_loss[p] &&
@@ -158,7 +169,8 @@ module tb_serial_profiles #(
             usb_word = port_id == 0 ? usb0 : usb1;
             actual = port_id == 0 ? joy0 : joy1;
             expected = wanted_valid ? composed(wanted_kind, wanted_word, usb_word) : usb_word;
-            if (valid[port_id] !== wanted_valid || actual !== expected)
+            if (valid[port_id] !== wanted_valid || actual !== expected ||
+                keypad_valid[port_id] !== (wanted_valid && wanted_kind != 5))
                 $fatal(1, "port %0d valid=%b/%b joy=%h/%h kind=%0d",
                     port_id, valid[port_id], wanted_valid, actual, expected, wanted_kind);
             if (wanted_valid && (dut.received_joystick[port_id][23:21] !== wanted_kind ||
@@ -282,6 +294,36 @@ module tb_serial_profiles #(
         #2;
         expect_port(0, 1, 4, HASH|KEY1);
         expect_port(1, 1, 0, ZERO|B|OPTION|PAUSE|LEFT);
+
+        // The clipped table row is Atari7800 ID4: two actions and HAT only.
+        // Enter and leave kind5 over the real serial path while the other port
+        // holds a keypad. Numstick follows keypad capability after player swap,
+        // not mere LLAPI connection; fake raw keypad bits have no effect.
+        fork
+            poll_status(0, 4, 24'hffffff, 0, 255, 1, 1, 5, A|B|UP|RIGHT);
+            poll_status(1, 43, 24'h040000, 128, 128, 8, 1, 4, ZERO);
+        join
+        #2;
+        if (!numstick_enabled || valid !== 2'b11 || keypad_valid !== 2'b10)
+            $fatal(1, "Atari7800 P1 incorrectly suppressed Numstick or disconnected");
+        swap_p1p2 = 1; #2;
+        if (numstick_enabled) $fatal(1, "P2 keypad did not take priority after swap");
+        fork
+            poll_status(0, 43, 0, 128, 128, 8, 1, 4, 0);
+            poll_status(1, 4, 24'hfffffc, 255, 0, 8, 1, 5, 0);
+        join
+        #2;
+        if (!numstick_enabled || valid !== 2'b11 || keypad_valid !== 2'b01)
+            $fatal(1, "Atari7800 P2 incorrectly suppressed Numstick or decoded extra bits");
+        swap_p1p2 = 0; #2;
+        if (numstick_enabled) $fatal(1, "released P1 keypad lost Numstick priority");
+        fork
+            poll_status(0, 4, 0, 128, 128, 8, 1, 5, 0);
+            poll_status(1, 77, 24'hffffff, 0, 255, 0, 0, 0, 0);
+        join
+        #2;
+        if (!numstick_enabled || keypad_valid !== 0)
+            $fatal(1, "non-keypad/unsupported devices retained keypad priority");
 
         // Reverse full/keypad-only roles and exercise physical P2's keypad.
         fork

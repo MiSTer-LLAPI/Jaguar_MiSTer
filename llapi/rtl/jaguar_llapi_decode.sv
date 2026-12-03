@@ -2,7 +2,7 @@
 // Explicit documentary profiles, not evidence of the installed adapter firmware.
 // PROFILE 0: disabled. PROFILE 1: vendor FW3/4-style HID layout, Star HID18.
 // PROFILE 2: historical table hypothesis, Star HID3. Never alias the two keys.
-// PROFILE 3: explicit per-controller mappings, using the common HID9..20 keypad.
+// PROFILE 3: explicit per-controller mappings, with keypad capability by type.
 // The caller explicitly selects the profile and its HIDn -> payload bit n-1
 // contract. Controller type 0x0b is part of that contract, not a universal ID.
 module jaguar_llapi_decode #(
@@ -30,6 +30,7 @@ module jaguar_llapi_decode #(
     output reg  [31:0] joystick
 );
     localparam [7:0] TYPE_COLECO = 8'h01,
+                     TYPE_ATARI7800 = 8'h04,
                      TYPE_ATARI5200 = 8'h06,
                      TYPE_JAGUAR = 8'h0b,
                      TYPE_INTELLIVISION = 8'h0e,
@@ -37,7 +38,8 @@ module jaguar_llapi_decode #(
                      TYPE_ATARI_KEYPAD = 8'h2b,
                      TYPE_SNES_NTT = 8'h2f;
     wire digital_type = raw_type == TYPE_JAGUAR || raw_type == TYPE_COLECO ||
-                        raw_type == TYPE_COLECO_SAC || raw_type == TYPE_SNES_NTT;
+                        raw_type == TYPE_COLECO_SAC || raw_type == TYPE_SNES_NTT ||
+                        raw_type == TYPE_ATARI7800;
     wire analog_type = raw_type == TYPE_ATARI5200 || raw_type == TYPE_INTELLIVISION;
     assign supported = ((PROFILE == 1 || PROFILE == 2) && raw_type == TYPE_JAGUAR) ||
                        (PROFILE == 3 && (digital_type || analog_type || raw_type == TYPE_ATARI_KEYPAD));
@@ -65,6 +67,7 @@ module jaguar_llapi_decode #(
                     TYPE_COLECO_SAC: input_kind = 3'd2;
                     TYPE_INTELLIVISION: input_kind = 3'd3;
                     TYPE_ATARI_KEYPAD: input_kind = 3'd4;
+                    TYPE_ATARI7800: input_kind = 3'd5;
                     default: input_kind = 3'd0;
                 endcase
             end
@@ -105,7 +108,7 @@ module jaguar_llapi_decode #(
                     joystick[7] = raw_buttons[4];
                     joystick[8] = raw_buttons[5];
                 end
-                TYPE_COLECO: begin
+                TYPE_COLECO, TYPE_ATARI7800: begin
                     joystick[4] = raw_buttons[0];
                     joystick[5] = raw_buttons[1];
                 end
@@ -131,10 +134,14 @@ module jaguar_llapi_decode #(
                 end
                 default: ;
             endcase
-            joystick[17:9] = raw_buttons[16:8];
-            joystick[18] = raw_buttons[18];
-            joystick[19] = PROFILE == 2 ? raw_buttons[2] : raw_buttons[17];
-            joystick[20] = raw_buttons[19];
+            // Atari 7800 has only two buttons and directions. Do not reinterpret
+            // arbitrary high report bits as a keypad the controller lacks.
+            if (raw_type != TYPE_ATARI7800) begin
+                joystick[17:9] = raw_buttons[16:8];
+                joystick[18] = raw_buttons[18];
+                joystick[19] = PROFILE == 2 ? raw_buttons[2] : raw_buttons[17];
+                joystick[20] = raw_buttons[19];
+            end
         end
     end
 

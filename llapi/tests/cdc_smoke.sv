@@ -15,7 +15,8 @@ module cdc_smoke (
     output wire [6:0]  user_out,
     output wire [31:0] joy0,
     output wire [31:0] joy1,
-    output wire [1:0]  external_valid
+    output wire [1:0]  external_valid,
+    output wire [1:0]  external_keypad_valid
 );
     jaguar_llapi_bridge #(.PROFILE(3)) llapi_bridge (
         .clk_50m(FPGA_CLK2_50),
@@ -29,6 +30,7 @@ module cdc_smoke (
         .usb_joy1(usb_joy1),
         .joy0(joy0),
         .joy1(joy1),
-        .external_valid(external_valid)
+        .external_valid(external_valid),
+        .external_keypad_valid(external_keypad_valid)
     );
 endmodule

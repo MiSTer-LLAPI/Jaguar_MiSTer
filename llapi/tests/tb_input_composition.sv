@@ -5,9 +5,9 @@ module tb_input_composition;
     reg source_valid = 0;
     reg [31:0] snapshot = 0, usb_word = 32'ha500010f;
     wire [31:0] joystick [0:4];
-    wire [4:0] claimed, numstick_enabled;
+    wire [4:0] claimed, keypad_claimed, numstick_enabled;
     reg requested = 0, swap_p1p2 = 0;
-    reg [1:0] port_valid = 0;
+    reg [1:0] port_keypad_valid = 0;
     integer checks = 0;
 
     genvar index;
@@ -15,10 +15,11 @@ module tb_input_composition;
         localparam integer SELECTED_PROFILE = index == 4 ? 99 : index;
         jaguar_llapi_input_compose #(.PROFILE(SELECTED_PROFILE)) compose (
             .source_valid(source_valid), .snapshot(snapshot), .usb_joystick(usb_word),
-            .external_valid(claimed[index]), .joystick(joystick[index]));
+            .external_valid(claimed[index]), .keypad_valid(keypad_claimed[index]),
+            .joystick(joystick[index]));
         jaguar_llapi_numstick_policy #(.PROFILE(SELECTED_PROFILE)) policy (
             .requested(requested), .swap_p1p2(swap_p1p2),
-            .external_valid(port_valid), .enabled(numstick_enabled[index]));
+            .keypad_valid(port_keypad_valid), .enabled(numstick_enabled[index]));
     end endgenerate
 
     // Enumerate missing physical controls by their Jaguar control names/order,
@@ -30,13 +31,14 @@ module tb_input_composition;
             2: supplied_by_pad = control != 8;
             3: supplied_by_pad = !(control == 7 || control == 8);
             4: supplied_by_pad = control >= 9;
+            5: supplied_by_pad = control <= 5;
             default: supplied_by_pad = 0;
         endcase
     endfunction
 
     task verify;
         reg [31:0] wanted;
-        reg expected_valid, expected_numstick;
+        reg expected_valid, expected_keypad, expected_numstick;
         integer kind;
         begin
             #1;
@@ -44,12 +46,15 @@ module tb_input_composition;
             for (integer profile = 0; profile < 5; profile = profile + 1) begin
                 wanted = usb_word;
                 expected_valid = 0;
+                expected_keypad = 0;
                 if (source_valid && (profile == 1 || profile == 2)) begin
                     wanted = snapshot;
                     expected_valid = 1;
-                end else if (source_valid && profile == 3 && kind <= 4) begin
+                    expected_keypad = 1;
+                end else if (source_valid && profile == 3 && kind <= 5) begin
                     wanted = 0;
                     expected_valid = 1;
+                    expected_keypad = kind != 5;
                     for (integer control = 0; control <= 20; control = control + 1)
                         wanted[control] = supplied_by_pad(kind, control) ? snapshot[control] : usb_word[control];
                 end
@@ -57,12 +62,15 @@ module tb_input_composition;
                     $fatal(1, "profile=%0d kind=%0d valid=%b joy=%h/%h claim=%b/%b",
                         profile, kind, source_valid, joystick[profile], wanted,
                         claimed[profile], expected_valid);
+                if (keypad_claimed[profile] !== expected_keypad)
+                    $fatal(1, "profile=%0d kind=%0d keypad=%b/%b connected=%b",
+                        profile, kind, keypad_claimed[profile], expected_keypad, claimed[profile]);
                 expected_numstick = requested;
-                if (profile == 3 && (swap_p1p2 ? port_valid[1] : port_valid[0]))
+                if (profile == 3 && (swap_p1p2 ? port_keypad_valid[1] : port_keypad_valid[0]))
                     expected_numstick = 0;
                 if (numstick_enabled[profile] !== expected_numstick)
                     $fatal(1, "Numstick profile=%0d requested=%b swap=%b ports=%b",
-                        profile, requested, swap_p1p2, port_valid);
+                        profile, requested, swap_p1p2, port_keypad_valid);
                 checks = checks + 1;
             end
         end
@@ -111,7 +119,7 @@ module tb_input_composition;
                 for (integer ports = 0; ports < 4; ports = ports + 1) begin
                     requested = req;
                     swap_p1p2 = swap;
-                    port_valid = ports;
+                    port_keypad_valid = ports;
                     verify();
                 end
         $display("RESULT {\"test\":\"input_composition\",\"checks\":%0d,\"status\":\"PASS\"}", checks);

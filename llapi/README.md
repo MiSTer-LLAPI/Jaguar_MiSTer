@@ -9,10 +9,13 @@ status allocation, autofire, keyboard mapping, player swap, spinner, USB analogu
 inputs and Team Tap logic remain in place. Profile 3 gives a valid physical
 keypad priority over Numstick, as described below.
 
-See [CONTROLLER_PROFILES.md](CONTROLLER_PROFILES.md) for all seven controller
+See [CONTROLLER_PROFILES.md](CONTROLLER_PROFILES.md) for all eight controller
 types, the exact action mappings, phase boundaries and hardware-test checklist.
 The new source is experimental. The phase receipts in `validation/` record
 synthetic simulations and source checks, not physical controller compatibility.
+The 3 December continuation adds Atari 7800 ID 4, the cropped row above the
+original seven keypad controllers. It supplies directions and A/B while USB
+supplies C/Option/Pause/keypad; this non-keypad controller keeps Numstick usable.
 
 The 3 December timing work also reorganizes the Butch DSA command decoder into
 one `case` with the same disjoint command bodies. This is the only additional
@@ -166,6 +169,8 @@ For profile 3, the synchronized capability also identifies missing functions:
 Coleco C/Option/Pause, SAC Pause and Intellivision Option/Pause remain available
 from that player's independent HPS/USB input. Atari Keypad replaces only the
 12 keypad bits; the same player's USB directions and actions remain available.
+Atari 7800 replaces only directions and A/B; USB keeps C/Option/Pause and the
+complete keypad. Its connected indication remains separate from keypad validity.
 An unknown capability falls back to USB. No other LLAPI port is borrowed.
 
 After the original player swap, a valid profile-3 keypad assigned to P1 disables
@@ -173,6 +178,8 @@ both Numstick key generation and its display. Presence, not a held key, controls
 that priority; release of the final physical key cannot activate a stale Numstick
 key. Timeout/disconnection restores the requested Numstick state. Profiles 1/2
 retain the original selection and Numstick behaviour.
+The same rule leaves Numstick available for Atari 7800, which has no keypad,
+and follows the selected physical port when players are swapped.
 
 Immediate repoll is enabled on both ports. Extended poll ACK is enabled only on
 P1. Automatic adapter modes, auxiliary commands and mode writes are disabled.
