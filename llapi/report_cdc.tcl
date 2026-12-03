@@ -55,11 +55,24 @@ namespace eval ::llapi_gate {
         foreach_in_collection item $collection { incr n }
         return $n
     }
-    proc only {collection label} {
-        if {[count $collection] != 1} { fail "$label does not resolve to exactly one object" }
-        foreach_in_collection item $collection { return $item }
+    proc require_one {n label} {
+        if {$n != 1} { fail "$label does not resolve to exactly one object (found $n)" }
     }
-    proc regid {port leaf} { return [only [::jaguar_llapi_cdc::reg $port $leaf] "$port/$leaf"] }
+    # Keep collections alive and consume opaque Quartus iterators in their loop.
+    # Avoid returning an iterator from a helper like "only": the observed
+    # 20.1.1 failure occurred after that pattern ("internal object ... not path").
+    # The real-tool fixture must verify the fix; Tcl doubles cannot establish
+    # Quartus object lifetimes. Return only ordinary names and numeric values.
+    proc register_delay {port leaf option} {
+        set registers [::jaguar_llapi_cdc::reg $port $leaf]
+        set n 0
+        foreach_in_collection object $registers {
+            incr n
+            set value [number [get_register_info $object $option] "$port/$leaf $option"]
+        }
+        require_one $n "$port/$leaf register microdelay"
+        return $value
+    }
 
     # Small JSON encoder; no optional Tcl JSON package is required in Quartus.
     proc js {value} {
@@ -134,7 +147,7 @@ namespace eval ::llapi_gate {
             fail "multiple inconsistent clocks for $key"
         }
         dict set clocks $key $value
-        return [list $clk $period]
+        return [list $name $period]
     }
     proc endpoints {path port source target} {
         foreach side {from to} leaf [list $source $target] {
@@ -147,26 +160,31 @@ namespace eval ::llapi_gate {
     proc false_path_details {port source target corner} {
         set from [::jaguar_llapi_cdc::reg $port $source]
         set to [::jaguar_llapi_cdc::reg $port $target]
-        set path [only [get_timing_paths -false_path -setup -npaths 1 -detail full_path -from $from -to $to] \
-            "cut-path clock detail $port/$source->$target"]
-        endpoints $path $port $source $target
-        lassign [clock_for $path from $port $source] source_clock source_period
-        lassign [clock_for $path to $port $target] target_clock target_period
-        if {$source_clock eq $target_clock} { fail "mailbox crossing unexpectedly has a single clock" }
-        set skew [number [get_path_info $path -clock_skew] clock_skew]
-        set uncertainty 0.0
-        set uncertainty_points 0
-        foreach_in_collection point [get_path_info $path -required_points] {
-            if {[get_point_info $point -type] eq "unc"} {
-                set uncertainty [expr {$uncertainty + abs([number [get_point_info $point -incremental_delay] uncertainty])}]
-                incr uncertainty_points
+        set paths [get_timing_paths -false_path -setup -npaths 1 -detail full_path -from $from -to $to]
+        set n 0
+        foreach_in_collection path $paths {
+            incr n
+            endpoints $path $port $source $target
+            lassign [clock_for $path from $port $source] source_clock source_period
+            lassign [clock_for $path to $port $target] target_clock target_period
+            if {$source_clock eq $target_clock} { fail "mailbox crossing unexpectedly has a single clock" }
+            set skew [number [get_path_info $path -clock_skew] clock_skew]
+            set uncertainty 0.0
+            set uncertainty_points 0
+            set points [get_path_info $path -required_points]
+            foreach_in_collection point $points {
+                if {[get_point_info $point -type] eq "unc"} {
+                    set uncertainty [expr {$uncertainty + abs([number [get_point_info $point -incremental_delay] uncertainty])}]
+                    incr uncertainty_points
+                }
             }
+            if {$uncertainty_points == 0} { fail "no explicit clock-uncertainty point for $port/$source->$target" }
         }
-        if {$uncertainty_points == 0} { fail "no explicit clock-uncertainty point for $port/$source->$target" }
+        require_one $n "cut-path clock detail $port/$source->$target"
         report_timing -false_path -setup -npaths 1 -detail full_path -from $from -to $to \
             -file [report_pathname "corner${corner}_cut_clock_paths.rpt"] -append
-        set tco [number [get_register_info [regid $port $source] -tco] source_tco]
-        set tsu [number [get_register_info [regid $port $target] -tsu] target_tsu]
+        set tco [register_delay $port $source -tco]
+        set tsu [register_delay $port $target -tsu]
         return [dict create source_period_ns $source_period destination_period_ns $target_period \
             clock_skew_ns $skew uncertainty_ns $uncertainty source_tco_ns $tco destination_tsu_ns $tsu]
     }
@@ -179,10 +197,15 @@ namespace eval ::llapi_gate {
         lassign $pair port source target
         set from [::jaguar_llapi_cdc::reg $port $source]
         set to [::jaguar_llapi_cdc::reg $port $target]
-        set path [only [get_path -npaths 1 -from $from -to $to] "physical path $port/$source->$target"]
-        endpoints $path $port $source $target
-        set arrival [number [get_path_info $path -arrival_time] physical_arrival_time]
-        set data_delay [number [get_path_info $path -data_delay] physical_data_delay]
+        set paths [get_path -npaths 1 -from $from -to $to]
+        set n 0
+        foreach_in_collection path $paths {
+            incr n
+            endpoints $path $port $source $target
+            set arrival [number [get_path_info $path -arrival_time] physical_arrival_time]
+            set data_delay [number [get_path_info $path -data_delay] physical_data_delay]
+        }
+        require_one $n "physical path $port/$source->$target"
         set rendered [report_path -npaths 1 -show_routing -from $from -to $to \
             -file [report_pathname "corner${corner}_${category}_physical_paths.rpt"] -append]
         if {[llength $rendered] != 2 || [lindex $rendered 0] != 1} {
@@ -239,14 +262,18 @@ namespace eval ::llapi_gate {
         set from [::jaguar_llapi_cdc::reg $port $source]
         set to [::jaguar_llapi_cdc::reg $port $target]
         foreach analysis {setup hold} {
-            set path [only [get_timing_paths -$analysis -npaths 1 -detail full_path -from $from -to $to] \
-                "$analysis control stage $port/$source->$target"]
-            endpoints $path $port $source $target
-            lassign [clock_for $path from $port $source] c1 p1
-            lassign [clock_for $path to $port $target] c2 p2
-            if {$c1 ne $c2} { fail "synchronizer/control stage unexpectedly crosses clocks" }
-            set slack [number [get_path_info $path -slack] "same-domain $analysis slack"]
-            if {$slack < 0.0} { fail "$analysis violation on control stage $port/$source->$target: $slack" }
+            set paths [get_timing_paths -$analysis -npaths 1 -detail full_path -from $from -to $to]
+            set n 0
+            foreach_in_collection path $paths {
+                incr n
+                endpoints $path $port $source $target
+                lassign [clock_for $path from $port $source] c1 p1
+                lassign [clock_for $path to $port $target] c2 p2
+                if {$c1 ne $c2} { fail "synchronizer/control stage unexpectedly crosses clocks" }
+                set slack [number [get_path_info $path -slack] "same-domain $analysis slack"]
+                if {$slack < 0.0} { fail "$analysis violation on control stage $port/$source->$target: $slack" }
+            }
+            require_one $n "$analysis control stage $port/$source->$target"
             report_timing -$analysis -npaths 1 -detail full_path -from $from -to $to \
                 -file [report_pathname "corner${corner}_control_${analysis}.rpt"] -append
             incr stage_checks
@@ -255,7 +282,9 @@ namespace eval ::llapi_gate {
     proc net_report {corner} {
         variable net_pairs_checked
         set path [report_pathname "corner${corner}_net_delay.rpt"]
-        report_net_delay -nworst 100000 -file $path
+        # In 20.1, omitting -nworst reports every result for each set_net_delay
+        # analysis. Do not truncate endpoint coverage to an arbitrary row count.
+        report_net_delay -file $path
         set fd [open $path r]
         set content [read $fd]
         close $fd
@@ -298,6 +327,10 @@ namespace eval ::llapi_gate {
         }
         update_timing_netlist
         report_clocks -file [report_pathname clocks.rpt]
+        # Diagnostic evidence for the original core, at the current corner.
+        # This neither changes constraints nor substitutes for either gate.
+        report_timing -setup -npaths 50 -nworst 1 -detail full_path \
+            -file [report_pathname core_setup_top50.rpt]
         set conditions [get_available_operating_conditions -all]
         if {[count $conditions] < 1} { fail "no available operating conditions" }
         set corner 0
@@ -305,15 +338,19 @@ namespace eval ::llapi_gate {
             set_operating_conditions $condition
             update_timing_netlist
             set corner_data_before [llength $::llapi_gate::data_records]
+            set corner_tokens_before [llength $::llapi_gate::token_records]
             foreach pair $::jaguar_llapi_cdc::token_pairs { measure_crossing $pair $corner token }
             foreach pair $::jaguar_llapi_cdc::data_pairs { measure_crossing $pair $corner data }
             foreach pair $::jaguar_llapi_cdc::stage_pairs { check_stage $pair $corner }
             net_report $corner
             report_metastability -nchains 10000 -file [report_pathname "corner${corner}_metastability.rpt"]
-            if {[llength $::llapi_gate::data_records] - $corner_data_before != 50} { fail "incomplete corner coverage" }
+            if {[llength $::llapi_gate::data_records] - $corner_data_before != 50 || \
+                [llength $::llapi_gate::token_records] - $corner_tokens_before != 4} { fail "incomplete corner coverage" }
             set condition_name [get_operating_conditions_info $condition -display_name]
             if {$condition_name eq ""} { fail "missing readable operating-condition name" }
-            lappend corner_records [dict create index $corner condition $condition condition_name $condition_name \
+            set condition_id [get_operating_conditions_info $condition -name]
+            if {$condition_id eq ""} { fail "missing stable operating-condition name" }
+            lappend corner_records [dict create index $corner condition $condition_id condition_name $condition_name \
                 model [get_operating_conditions_info $condition -model] \
                 temperature_c [number [get_operating_conditions_info $condition -temperature] temperature] \
                 voltage_mv [number [get_operating_conditions_info $condition -voltage] voltage] \
@@ -321,6 +358,7 @@ namespace eval ::llapi_gate {
             incr corner
         }
         if {[dict size $data_seen] != 50 || [dict size $clocks] != 4 || \
+            [llength $::llapi_gate::token_records] != 4*$corner || \
             $stage_checks != 116*$corner || $net_pairs_checked != 54*$corner} {
             fail "final path, clock, synchronizer or net-report coverage is incomplete"
         }
