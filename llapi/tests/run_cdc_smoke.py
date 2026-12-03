@@ -52,9 +52,17 @@ set_global_assignment -name SDC_FILE cdc_smoke.sdc
 source llapi/cdc_assignments.qsf
 set_global_assignment -name QIP_FILE llapi/llapi.qip
 # Clock inputs remain real fitter pins; all data/control I/O is virtual.
-foreach node {reset_async osd_active vblank user_in[*] user_out[*] usb_joy0[*] usb_joy1[*] joy0[*] joy1[*] external_valid[*]} {
-    set_instance_assignment -name VIRTUAL_PIN ON -to $node
-}
+# QSF accepts setting statements, not an inline Tcl foreach block.
+set_instance_assignment -name VIRTUAL_PIN ON -to reset_async
+set_instance_assignment -name VIRTUAL_PIN ON -to osd_active
+set_instance_assignment -name VIRTUAL_PIN ON -to vblank
+set_instance_assignment -name VIRTUAL_PIN ON -to {user_in[*]}
+set_instance_assignment -name VIRTUAL_PIN ON -to {user_out[*]}
+set_instance_assignment -name VIRTUAL_PIN ON -to {usb_joy0[*]}
+set_instance_assignment -name VIRTUAL_PIN ON -to {usb_joy1[*]}
+set_instance_assignment -name VIRTUAL_PIN ON -to {joy0[*]}
+set_instance_assignment -name VIRTUAL_PIN ON -to {joy1[*]}
+set_instance_assignment -name VIRTUAL_PIN ON -to {external_valid[*]}
 '''
 
 SDC = '''# External clocks avoid importing the complete Jaguar PLL/platform.
